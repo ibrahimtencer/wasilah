@@ -100,3 +100,23 @@ pub fn initial(paths: Paths, settings: Settings) -> World {
     let world = World { usage: Arc::new(store::load_usage(&paths.usage())), state: Arc::new(store::load_state(&paths.state_file())), unavailable: Arc::new(plugins::unavailable()), paths: Arc::new(paths), ..World::default() };
     with_settings(world, settings)
 }
+
+pub fn settings_text(paths: &Paths) -> String {
+    files::read(&paths.settings()).unwrap_or_else(|| settings::DEFAULT_FILE.to_string())
+}
+
+pub fn save_setting(paths: &Paths, key: &str, setting: &settings::Setting) -> Result<(), String> {
+    //edits one key of the settings file in place and writes it at once
+    let text = settings_text(paths);
+    let changed = settings::set(&text, key, setting)?;
+    if changed == text { Ok(()) } else { files::write(&paths.settings(), &changed).map_err(|error| error.to_string()) }
+}
+
+pub fn rebind(paths: &Paths, options: &Options, action: &str, old: Option<&keymap::Combo>, new: Option<&keymap::Combo>) -> Result<(), String> {
+    //moves one of an action's keys in the keymap file: takes the old key away and gives the new one
+    let text = files::read(&paths.keymap()).unwrap_or_default();
+    let (defaults, actions) = (default_key_list(), names());
+    let without = old.map_or(text.clone(), |old| keymap::unassign(&text, old, &defaults, &actions, options));
+    let changed = new.map_or(without.clone(), |new| keymap::assign(&without, new, action, &defaults, &actions, options));
+    if changed == text { Ok(()) } else { files::write(&paths.keymap(), &changed).map_err(|error| error.to_string()) }
+}

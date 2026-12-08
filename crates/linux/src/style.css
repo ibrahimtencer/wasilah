@@ -65,3 +65,10 @@ window.wasilah {
   min-width: 20px;
   padding: 0;
 }
+
+.wasilah.flat popover > contents {
+  border: 1px solid @theme_fg_color;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+}

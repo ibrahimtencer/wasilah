@@ -31,3 +31,19 @@ pub const PLUGINS: [Plugin; 16] = [
 pub fn unavailable() -> Vec<&'static str> {
     PLUGINS.iter().filter(|plugin| plugin.program.is_some_and(|program| !crate::system::executable_exists(program))).map(|plugin| plugin.id).collect()
 }
+
+pub fn setting_label(key: &str) -> &'static str {
+    //the wording beside each setting a plugin's configure button edits
+    match key {
+        "directory.home-only" => "Only folders inside your home folder",
+        "file-index.directories" => "Folders to index, one per line",
+        "file-index.max-depth" => "Levels of subfolders to index",
+        "file-index.max-entries" => "Most names the index holds",
+        "file-index.include-hidden" => "Index hidden files and folders",
+        "file-index.exclude-folders" => "Folder names to skip, one per line (* and ? are wildcards)",
+        "file-index.rescan-minutes" => "Minutes between full scans",
+        "opensearch.use-internal" => "Offer the built-in search engines",
+        "opensearch.search-engines" => "OpenSearch description files, one per line",
+        _ => "",
+    }
+}

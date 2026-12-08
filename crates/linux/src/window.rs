@@ -50,6 +50,7 @@ pub enum Msg {
     Settle,
     Tick,
     Preferences,
+    MenuClosed,
     Restyle,
     Taken(Vec<Combo>),
 }
@@ -87,6 +88,8 @@ pub struct Launcher {
     theme: (Option<glib::GString>, bool),
     _watchers: Vec<notify::RecommendedWatcher>,
     index_watcher: Option<notify::RecommendedWatcher>,
+    preferences: Option<gtk::Window>,
+    menu_open: Rc<Cell<bool>>,
     _monitor: gio::AppInfoMonitor,
     _hold: gio::ApplicationHoldGuard,
 }
@@ -460,7 +463,7 @@ impl Component for Launcher {
         typed.set_hexpand(true);
         typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
         let preferences = gtk::Button::builder().label("Preferences").has_frame(false).build();
-        let popover = gtk::Popover::builder().child(&preferences).build();
+        let popover = gtk::Popover::builder().child(&preferences).has_arrow(false).build();
         let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text("Menu").popover(&popover).build();
         menu.add_css_class("menu");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -505,6 +508,15 @@ impl Component for Launcher {
         overlay.add_overlay(&outline);
         root.set_child(Some(&overlay));
 
+        let menu_open = Rc::new(Cell::new(false));
+        let opened = menu_open.clone();
+        popover.connect_show(move |_| opened.set(true));
+        let (opened, closed) = (menu_open.clone(), sender.clone());
+        popover.connect_closed(move |_| {
+            opened.set(false);
+            let closed = closed.clone();
+            glib::timeout_add_local_once(Duration::from_millis(150), move || closed.input(Msg::MenuClosed));
+        });
         let pressed = sender.clone();
         preferences.connect_clicked(move |_| {
             popover.popdown();
@@ -609,6 +621,8 @@ impl Component for Launcher {
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
             _watchers: config.into_iter().chain(store).chain(recent).collect(),
             index_watcher: None,
+            preferences: None,
+            menu_open,
             _monitor: monitor,
             _hold: relm4::main_application().hold(),
             session,
@@ -687,7 +701,13 @@ impl Component for Launcher {
             Msg::Active(true) => self.was_active = true,
             Msg::Active(false) => {
                 //losing focus after having had it means the user clicked elsewhere
-                if self.shown && self.was_active {
+                if self.shown && self.was_active && !self.menu_open.get() {
+                    self.hide(widgets);
+                }
+            }
+            Msg::MenuClosed => {
+                //the menu held the focus; if it did not come back, the user clicked elsewhere
+                if self.shown && self.was_active && !widgets.window.is_active() {
                     self.hide(widgets);
                 }
             }
@@ -717,7 +737,8 @@ impl Component for Launcher {
                 //the launcher hides first so it cannot sit over the preferences
                 self.hide(widgets);
                 if self.settings().settings_window {
-                    preferences::open();
+                    let changed = sender.clone();
+                    preferences::open(&mut self.preferences, preferences::Context { paths: self.paths.clone(), unavailable: self.session.world.unavailable.to_vec(), changed: Box::new(move || changed.input(Msg::ConfigChanged)) });
                 } else if let Err(problem) = actions::open_file(&self.paths.settings(), None, &self.session.world) {
                     system::notify("The settings file did not open", &problem.to_string());
                 }

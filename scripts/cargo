@@ -1,0 +1,22 @@
+#!/bin/sh
+#Runs cargo with build output outside the repo, after trimming old output. Usage: scripts/cargo <cargo arguments>
+set -eu
+build="${WASILAH_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wasilah/build}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build/target}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+mkdir -p "$build"
+
+#Trim: incremental caches and this project's own artifacts older than three days go; third-party crates stay.
+if [ -d "$CARGO_TARGET_DIR" ]; then
+  find "$CARGO_TARGET_DIR" -type d -name incremental -prune -print | while IFS= read -r incremental; do
+    find "$incremental" -mindepth 1 -maxdepth 1 -mtime +3 -exec rm -rf {} +
+  done
+  find "$CARGO_TARGET_DIR" -mindepth 2 \( -name 'wasilah*' -o -name 'libwasilah*' \) -mtime +3 -prune -exec rm -rf {} +
+fi
+
+#Logs available memory every five seconds while cargo runs, so a kill by the OOM daemon leaves a record.
+(while sleep 5; do printf '%s available_mb=%s\n' "$(date '+%F %T')" "$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)"; done >> "$build/memory.log") &
+sampler=$!
+trap 'kill $sampler 2>/dev/null' EXIT INT TERM
+printf '%s cargo %s\n' "$(date '+%F %T')" "$*" >> "$build/memory.log"
+cargo "$@"

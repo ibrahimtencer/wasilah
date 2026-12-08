@@ -78,7 +78,7 @@ fn launch(app: &AppEntry, exec: &str, targets: &[String], world: &World) -> std:
     system::spawn(&if app.terminal { in_terminal(arguments, world) } else { arguments }, app.directory.as_deref())
 }
 
-fn open_file(path: &Path, with: Option<&str>, world: &World) -> std::io::Result<()> {
+pub fn open_file(path: &Path, with: Option<&str>, world: &World) -> std::io::Result<()> {
     //opens with the given application or the default one for the file's type, as a URI when the application takes URIs
     let id = with.map(String::from).or_else(|| system::handlers(path).into_iter().next().map(|(id, _)| id));
     match id.and_then(|id| world.apps.iter().find(|app| app.id == id)) {

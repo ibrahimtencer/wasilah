@@ -38,6 +38,7 @@ pub fn read_keymap(paths: &Paths, options: &Options) -> (Keymap, Vec<Warning>) {
 }
 
 //a piece of the world that is loaded off the main thread
+#[derive(Debug)]
 pub enum Part {
     Apps(Vec<AppEntry>),
     Executables(Vec<String>),

@@ -1,1 +1,43 @@
-fn main() {}
+mod instance;
+mod keys;
+mod preferences;
+mod shape;
+mod signals;
+mod window;
+mod x11;
+
+const HELP: &str = "Usage: wasilah [--show | --no-show]
+
+Starts the launcher, or shows or hides the window of the one already running.
+
+  --show      show the window on start, whatever show-on-startup says
+  --no-show   start hidden, whatever show-on-startup says
+  --help      print this help
+  --version   print the version";
+
+fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
+    if has("--help") || has("-h") {
+        println!("{HELP}");
+    } else if has("--version") {
+        println!("wasilah {}", env!("CARGO_PKG_VERSION"));
+    } else if let Some(unknown) = arguments.iter().find(|argument| !["--show", "--no-show"].contains(&argument.as_str())) {
+        eprintln!("wasilah: unknown option {unknown}\n\n{HELP}");
+        std::process::exit(2);
+    } else if !instance::send("toggle") {
+        //a startup notification id inherited from a terminal would steer the window to that terminal's workspace
+        signals::block();
+        unsafe {
+            std::env::remove_var("DESKTOP_STARTUP_ID");
+            std::env::remove_var("XDG_ACTIVATION_TOKEN");
+            if std::env::var_os("GSK_RENDERER").is_none() {
+                std::env::set_var("GSK_RENDERER", "cairo");
+            }
+        }
+        let show = if has("--show") { Some(true) } else if has("--no-show") { Some(false) } else { None };
+        let application = gtk::Application::new(Some("com.wasilah.Wasilah"), gtk::gio::ApplicationFlags::NON_UNIQUE);
+        relm4::RelmApp::from_app(application).with_args(vec![]).visible_on_activate(false).run::<window::Launcher>(show);
+        instance::close();
+    }
+}

@@ -113,6 +113,7 @@ pub fn notify(summary: &str, body: &str) {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub struct SystemAction {
     pub id: &'static str,
     pub command: Vec<String>,

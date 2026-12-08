@@ -1,0 +1,67 @@
+window.wasilah {
+  background: transparent;
+}
+
+.wasilah .panel {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+  border: 1px solid @theme_fg_color;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  margin: 24px;
+  padding: 10px 14px 12px 14px;
+}
+
+.wasilah.flat .panel {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 11px 15px 13px 15px;
+}
+
+.wasilah .typed {
+  font-size: 11pt;
+}
+
+.wasilah .typed.placeholder {
+  opacity: 0.55;
+}
+
+.wasilah.dark .typed.placeholder {
+  opacity: 0.8;
+  font-weight: 600;
+}
+
+.wasilah .field-title {
+  font-size: 20pt;
+}
+
+.wasilah .detail,
+.wasilah .action,
+.wasilah .status,
+.wasilah .footer {
+  font-size: 9pt;
+  opacity: 0.75;
+}
+
+.wasilah .row {
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.wasilah .row.selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+.wasilah .row.selected .detail,
+.wasilah .row.selected .action {
+  opacity: 0.9;
+}
+
+.wasilah .menu {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0;
+}

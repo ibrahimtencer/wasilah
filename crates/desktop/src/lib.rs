@@ -1,12 +1,15 @@
 pub mod actions;
 pub mod apps;
+pub mod autostart;
 pub mod files;
 pub mod indexing;
 pub mod item;
+pub mod loading;
 pub mod paths;
 pub mod plugins;
 pub mod process;
 pub mod search;
+pub mod session;
 pub mod settings;
 pub mod sources;
 pub mod store;

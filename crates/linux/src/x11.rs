@@ -51,6 +51,12 @@ impl X {
         let _ = self.connection.flush();
     }
 
+    pub fn frame_extents(&self, window: u32, margin: u32) {
+        //tells window managers and compositors how much of each side is only the window's own shadow
+        let _ = self.connection.change_property32(xproto::PropMode::REPLACE, window, self.atom("_GTK_FRAME_EXTENTS"), xproto::AtomEnum::CARDINAL, &[margin; 4]);
+        let _ = self.connection.flush();
+    }
+
     pub fn keep_above(&self, window: u32) {
         //asks the window manager to keep the mapped window above others and out of task lists
         let state = self.atom("_NET_WM_STATE");

@@ -277,6 +277,12 @@ impl Launcher {
         widgets.outline.queue_draw();
     }
 
+    fn mark_shadow(&self, widgets: &Widgets) {
+        if let (Some(x), Some(window)) = (&self.x, xid(&widgets.window)) {
+            x.frame_extents(window, (self.margin() * widgets.window.scale_factor().max(1)) as u32);
+        }
+    }
+
     fn restyle(&mut self, widgets: &Widgets) {
         //applies the theme setting and switches between the shadowed and the cut-corner look
         let settings = gtk::Settings::default();
@@ -297,6 +303,8 @@ impl Launcher {
         let display = display_of(&widgets.window);
         self.flat.set(self.x.is_some() && !display.is_composited());
         if self.flat.get() { widgets.window.add_css_class("flat") } else { widgets.window.remove_css_class("flat") };
+        widgets.panel.set_width_request(PANEL_WIDTH + 2 * self.margin());
+        self.mark_shadow(widgets);
         self.reshape(widgets);
     }
 
@@ -312,6 +320,7 @@ impl Launcher {
             if let (Some(x), Some(window)) = (&self.x, xid(&widgets.window)) {
                 x.prepare(window);
             }
+            self.mark_shadow(widgets);
             self.reposition(widgets, true);
         }
         widgets.window.present();
@@ -457,7 +466,7 @@ impl Component for Launcher {
             [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom].iter().for_each(|edge| root.set_anchor(*edge, true));
         }
 
-        let panel = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).width_request(PANEL_WIDTH).build();
+        let panel = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         panel.add_css_class("panel");
         let typed = label("typed");
         typed.set_hexpand(true);

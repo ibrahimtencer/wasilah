@@ -1,0 +1,78 @@
+pub struct Action {
+    pub name: &'static str,
+    //shown beside the shortcut in the preferences window
+    pub label: &'static str,
+}
+
+pub const ACTIONS: [Action; 19] = [
+    Action { name: "activate", label: "Show or hide the launcher" },
+    Action { name: "go", label: "Run the selected result" },
+    Action { name: "go_without_hide", label: "Run the selected result and stay open" },
+    Action { name: "execute", label: "Run the typed text as a command" },
+    Action { name: "next_action", label: "Choose the next action" },
+    Action { name: "prev_action", label: "Choose the previous action" },
+    Action { name: "next_match", label: "Select the next result" },
+    Action { name: "prev_match", label: "Select the previous result" },
+    Action { name: "first_match", label: "Select the first result" },
+    Action { name: "last_match", label: "Select the last result" },
+    Action { name: "next_match_page", label: "Go down a page of results" },
+    Action { name: "prev_match_page", label: "Go up a page of results" },
+    Action { name: "delete_char", label: "Delete a character" },
+    Action { name: "delete_word", label: "Delete a word" },
+    Action { name: "clear", label: "Clear the text, or hide when it is empty" },
+    Action { name: "paste", label: "Paste" },
+    Action { name: "history_prev", label: "Show the previous query" },
+    Action { name: "history_next", label: "Show the next query" },
+    Action { name: "exit", label: "Quit" },
+];
+
+pub fn names() -> Vec<&'static str> {
+    ACTIONS.iter().map(|action| action.name).collect()
+}
+
+pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str)> {
+    //combinations in the keymap file's syntax with the - separator
+    let command = |mac_key: &'static str, other: &'static str| if mac { mac_key } else { other };
+    vec![
+        (if mac || windows { "alt-space" } else { "ctrl-space" }, "activate"),
+        ("enter", "go"),
+        ("kp_enter", "go"),
+        ("shift-enter", "go_without_hide"),
+        ("ctrl-x", "execute"),
+        ("tab", "next_action"),
+        ("shift-tab", "prev_action"),
+        ("down", "next_match"),
+        ("up", "prev_match"),
+        ("home", "first_match"),
+        ("end", "last_match"),
+        ("pagedown", "next_match_page"),
+        ("pageup", "prev_match_page"),
+        ("backspace", "delete_char"),
+        ("delete", "delete_char"),
+        (command("alt-backspace", "ctrl-backspace"), "delete_word"),
+        ("escape", "clear"),
+        (command("cmd-v", "ctrl-v"), "paste"),
+        ("ctrl-shift-v", "paste"),
+        ("shift-insert", "paste"),
+        ("shift-up", "history_prev"),
+        ("shift-down", "history_next"),
+        (command("cmd-q", "ctrl-q"), "exit"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::{Options, load};
+
+    #[test]
+    fn every_default_key_reads_and_names_an_action() {
+        [(false, false), (true, false), (false, true)].iter().for_each(|&(mac, windows)| {
+            let defaults = default_keys(mac, windows);
+            let (keymap, warnings) = load("", &defaults, &names(), &Options::default());
+            assert_eq!(warnings, vec![]);
+            assert_eq!(keymap.bindings.len(), defaults.len());
+            assert!(defaults.iter().all(|(_, action)| names().contains(action)));
+        });
+    }
+}

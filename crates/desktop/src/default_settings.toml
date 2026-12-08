@@ -1,0 +1,87 @@
+#Wasilah settings. Every key is optional, and a missing key takes the default shown here.
+#Saved changes apply immediately. Shortcuts live in wasilah_keymap.conf in this folder.
+
+#The command that programs needing a terminal are added to, such as "alacritty -e". Empty means the system's choice.
+terminal = ""
+
+#The point on the monitor that the window's position is measured from: "" (the top left corner), "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right", or "center".
+position-anchor = ""
+
+#The distance from that point, in pixels ("120px") or as a percent of the free space ("50%"). Distances run inward from an edge or corner, and right and down from the center, where they may be negative.
+position-x = "50%"
+position-y = "50%"
+
+#"system" follows the desktop theme. "light" and "dark" force one.
+theme = "system"
+
+#Whether Preferences opens a window. When false, it opens this file in your editor.
+settings-window = true
+
+#Whether the window shows when the program starts. The --show and --no-show flags override this.
+show-on-startup = true
+
+#Whether a long title scrolls sideways.
+animation = false
+
+#Whether each result has a second line with details.
+extended-info = true
+
+#Whether the result list opens as soon as you type. When false, it opens when you press Down.
+auto-show-list = false
+
+#Whether letters anywhere in a name can match, in order, so "ffx" finds Firefox.
+fuzzy-matching = true
+
+#Whether a short query matches the first letters of a name's words, so "lo" finds LibreOffice.
+initial-matching = true
+
+#How many results the list shows at a time.
+results-per-page = 5
+
+#The longest the list waits for slow sources before showing what it has, in milliseconds.
+result-timeout = 120
+
+#How many earlier queries Shift+Up can go back through.
+history-size = 100
+
+#Plugins to turn off, by the ids shown in the preferences window, such as ["dice", "bookmarks"].
+disabled-plugins = []
+
+#Whether the lines in wasilah_keymap.conf are laid over the default shortcuts. When false, only the file's lines exist.
+keymap-defaults = true
+
+#Whether a capital letter in the keymap file means Shift plus that letter.
+keymap-case-sensitive = false
+
+#The character between the pieces of a shortcut in the keymap file: "-" or "+".
+keymap-separator = "-"
+
+[directory]
+#Whether the Directories plugin leaves out folders outside your home folder.
+home-only = true
+
+[file-index]
+#Folders whose file and folder names are indexed, such as ["~/Documents", "~/src"]. Nothing is indexed until a folder is listed.
+directories = []
+
+#How many levels of subfolders to index. 0 means only the files directly inside each folder.
+max-depth = 4
+
+#The most names the index holds.
+max-entries = 20000
+
+#Whether names starting with a dot are indexed.
+include-hidden = false
+
+#Folder names to skip, with * and ? as wildcards, such as ["node_modules", "target", "*.cache"].
+exclude-folders = []
+
+#How often the folders are scanned again in full, in minutes.
+rescan-minutes = 30
+
+[opensearch]
+#Whether the built-in search engines are offered.
+use-internal = true
+
+#Paths of OpenSearch description files for more search engines.
+search-engines = []

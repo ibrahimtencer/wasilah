@@ -229,6 +229,7 @@ impl Session {
         let now = (self.clock)();
         if let Some(id) = &outcome.used {
             self.world.usage = Arc::new(store::with_use((*self.world.usage).clone(), id, now, &self.world.paths.usage()));
+            self.world.learned = Arc::new(store::with_learned((*self.world.learned).clone(), &self.query, id, now, &self.world.paths.learned()));
         }
         if let Some(command) = &outcome.command {
             self.world.state = Arc::new(store::with_command((*self.world.state).clone(), command, &self.world.paths.state_file()));
@@ -549,6 +550,7 @@ mod tests {
         session.type_text("tool 03");
         assert_eq!(session.run("go"), vec![Effect::Hide]);
         assert!(session.world.usage.contains_key("app:3.desktop"));
+        assert!(store::load_learned(&session.world.paths.learned())["tool 03"].contains_key("app:3.desktop"));
         assert_eq!(store::load_state(&session.world.paths.state_file()).queries.last().map(String::as_str), Some("tool 03"));
         assert_eq!(session.run("go-without-hide"), vec![]);
         session.reset();

@@ -26,6 +26,10 @@ impl Paths {
         self.data.join("usage.json")
     }
 
+    pub fn learned(&self) -> PathBuf {
+        self.data.join("abbreviations.json")
+    }
+
     pub fn state_file(&self) -> PathBuf {
         self.state.join("state.json")
     }

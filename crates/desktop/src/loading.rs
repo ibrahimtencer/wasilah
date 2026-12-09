@@ -124,7 +124,7 @@ pub fn with_settings(world: World, settings: Settings) -> World {
 
 pub fn initial(paths: Paths, settings: Settings) -> World {
     //the parts that load at once; the rest arrive as Parts
-    let world = World { usage: Arc::new(store::load_usage(&paths.usage())), state: Arc::new(store::load_state(&paths.state_file())), unavailable: Arc::new(plugins::unavailable()), paths: Arc::new(paths), ..World::default() };
+    let world = World { usage: Arc::new(store::load_usage(&paths.usage())), learned: Arc::new(store::load_learned(&paths.learned())), state: Arc::new(store::load_state(&paths.state_file())), unavailable: Arc::new(plugins::unavailable()), paths: Arc::new(paths), ..World::default() };
     with_settings(world, settings)
 }
 

@@ -91,6 +91,11 @@ fn fold_query(query: &str) -> Vec<char> {
     chars.split(|c| c.is_whitespace()).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(&' ')
 }
 
+pub fn normalized(query: &str) -> String {
+    //the query as matching sees it: case and accents folded, words separated by single spaces
+    fold_query(query).into_iter().collect()
+}
+
 fn ranges(name: &Folded, positions: impl IntoIterator<Item = usize>) -> Vec<Range<usize>> {
     //merges neighboring positions and maps them back to the original text
     positions.into_iter().map(|position| name.origin[position]).fold(Vec::new(), |mut merged: Vec<Range<usize>>, position| {
@@ -188,6 +193,11 @@ mod tests {
         assert_eq!(kind("cafe", "Café"), Some(Kind::Exact));
         assert_eq!(kind("CAFÉ", "cafe\u{301} noir"), Some(Kind::Prefix));
         assert_eq!(match_name("noir", "cafe\u{301} noir", &ALL).unwrap().ranges, vec![6..10]);
+    }
+
+    #[test]
+    fn normalized_queries_fold_case_accents_and_spacing() {
+        assert_eq!(normalized("  Café_au   LAIT "), "cafe au lait");
     }
 
     #[test]

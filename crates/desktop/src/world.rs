@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use crate::apps::AppEntry;
 use crate::paths::Paths;
 use crate::settings::Settings;
-use crate::store::{State, Usage};
+use crate::store::{Learned, State, Usage};
 use crate::system::SystemAction;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +37,7 @@ pub struct World {
     pub recent_folders: Arc<Vec<PathBuf>>,
     pub index: Arc<Vec<Indexed>>,
     pub usage: Arc<Usage>,
+    pub learned: Arc<Learned>,
     pub state: Arc<State>,
     //newest first
     pub clipboard: Arc<Vec<String>>,

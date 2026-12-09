@@ -1,7 +1,12 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use wasilah_core::matching::Options;
+use wasilah_core::usage::learned_boost;
 
 use crate::item::Item;
 use crate::sources::{Query, SOURCES, Source};
+use crate::store::learned_for;
 use crate::world::World;
 
 const SHOWN: usize = 200;
@@ -24,19 +29,26 @@ pub fn merge(shown: Vec<Item>, added: Vec<Item>) -> Vec<Item> {
     all
 }
 
+fn boosted(items: Vec<Item>, learned: &HashMap<String, f64>) -> Vec<Item> {
+    //raises items the user picked before for this query or a longer one
+    items.into_iter().map(|item| Item { rank: item.rank + learned.get(&item.id).map_or(0, |total| learned_boost(*total)), ..item }).collect()
+}
+
 pub fn fast(text: &str, world: &World, now: i64) -> Vec<Item> {
     //the results of every source that answers at once
     let query = query(text, world, now);
-    SOURCES.iter().filter(|source| source.slow.is_none() && runs(source, &query, world)).map(|source| (source.find)(&query, world)).fold(Vec::new(), merge)
+    let learned = learned_for(&world.learned, text, now);
+    SOURCES.iter().filter(|source| source.slow.is_none() && runs(source, &query, world)).map(|source| boosted((source.find)(&query, world), &learned)).fold(Vec::new(), merge)
 }
 
 pub fn slow(text: &str, world: &World, now: i64, deliver: impl Fn(Vec<Item>) + Send + Clone + 'static) -> usize {
     //starts each slow source that takes this query on its own thread and returns how many started; each delivers once
     let query = query(text, world, now);
     let started: Vec<&Source> = SOURCES.iter().filter(|source| runs(source, &query, world) && source.slow.is_some_and(|accepts| accepts(&query, world))).collect();
+    let learned = Arc::new(learned_for(&world.learned, text, now));
     started.iter().for_each(|source| {
-        let (find, text, world, options, deliver) = (source.find, text.to_string(), world.clone(), query.options, deliver.clone());
-        std::thread::spawn(move || deliver(find(&Query { text: &text, options, now }, &world)));
+        let (find, text, world, options, deliver, learned) = (source.find, text.to_string(), world.clone(), query.options, deliver.clone(), learned.clone());
+        std::thread::spawn(move || deliver(boosted(find(&Query { text: &text, options, now }, &world), &learned)));
     });
     started.len()
 }
@@ -81,6 +93,14 @@ mod tests {
         let popular = World { usage: Arc::new([("app:fm.desktop".to_string(), Used { score: 1000.0, updated: 0 })].into()), ..world() };
         assert_eq!(titles("files", &popular)[..2], ["Files", "Files Manager"]);
         assert_eq!(titles("fil", &popular)[..2], ["Files Manager", "Files"]);
+    }
+
+    #[test]
+    fn a_pick_under_a_query_beats_an_exact_title_for_that_query_and_shorter_ones() {
+        let picked = World { learned: Arc::new(crate::store::learned_with(Default::default(), "files", "app:fm.desktop", 0)), ..world() };
+        assert_eq!(titles("files", &picked)[..2], ["Files Manager", "Files"]);
+        assert_eq!(titles("fi", &picked)[0], "Files Manager");
+        assert_eq!(titles("files", &world())[0], "Files");
     }
 
     #[test]

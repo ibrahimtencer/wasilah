@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -90,6 +90,7 @@ pub struct Launcher {
     sides: Rc<Cell<Sides>>,
     pending: Vec<Kind>,
     scroll: Cell<f64>,
+    drawn_rows: RefCell<Option<Vec<Row>>>,
     ticking: Option<glib::SourceId>,
     rescan: Option<glib::SourceId>,
     theme: (Option<glib::GString>, bool),
@@ -150,7 +151,7 @@ fn label(class: &str) -> gtk::Label {
     label
 }
 
-fn row_widget(row: &Row, index: usize, sender: &ComponentSender<Launcher>) -> gtk::Box {
+fn row_widget(row: &Row) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     line.add_css_class("row");
     if row.selected {
@@ -174,10 +175,6 @@ fn row_widget(row: &Row, index: usize, sender: &ComponentSender<Launcher>) -> gt
     line.append(&icon);
     line.append(&texts);
     line.append(&action);
-    let click = gtk::GestureClick::new();
-    let sender = sender.clone();
-    click.connect_released(move |_, _, _, _| sender.input(Msg::Clicked(index)));
-    line.add_controller(click);
     line
 }
 
@@ -219,7 +216,7 @@ impl Launcher {
         place(&settings.position_anchor, length(&settings.position_x), length(&settings.position_y), monitor, (PANEL_WIDTH, height))
     }
 
-    fn render(&self, widgets: &Widgets, sender: &ComponentSender<Self>) {
+    fn render(&self, widgets: &Widgets) {
         let view = self.session.view();
         let empty = view.typed.is_empty();
         widgets.typed.set_text(if empty { &view.placeholder } else { &view.typed });
@@ -246,10 +243,15 @@ impl Launcher {
                 widgets.action.set_text("");
             }
         }
-        while let Some(child) = widgets.list.first_child() {
-            widgets.list.remove(&child);
+        //rows are rebuilt only when they change, so a row under the pointer stays put between press and release
+        let rows = view.rows.clone().unwrap_or_default();
+        if self.drawn_rows.borrow().as_ref() != Some(&rows) {
+            while let Some(child) = widgets.list.first_child() {
+                widgets.list.remove(&child);
+            }
+            rows.iter().for_each(|row| widgets.list.append(&row_widget(row)));
+            self.drawn_rows.replace(Some(rows));
         }
-        view.rows.iter().flatten().enumerate().for_each(|(index, row)| widgets.list.append(&row_widget(row, index, sender)));
         widgets.list.set_visible(view.rows.as_ref().is_some_and(|rows| !rows.is_empty()));
         [(&widgets.status, &view.status), (&widgets.footer, &view.footer)].iter().for_each(|(label, text)| {
             label.set_text(text);
@@ -315,6 +317,8 @@ impl Launcher {
                 }
             }
         }
+        //the icon theme may have changed, so rows are drawn afresh
+        self.drawn_rows.replace(None);
         let display = display_of(&widgets.window);
         self.flat.set(self.x.is_some() && !display.is_composited());
         if self.flat.get() { widgets.window.add_css_class("flat") } else { widgets.window.remove_css_class("flat") };
@@ -327,7 +331,7 @@ impl Launcher {
         self.shown = true;
         self.was_active = false;
         self.placed = None;
-        self.render(widgets, sender);
+        self.render(widgets);
         let display = display_of(&widgets.window);
         if let (false, Some((monitor, scale))) = (self.layer, monitor_at(&display, self.x.as_ref().and_then(|x| x.pointer()))) {
             let (x, y) = self.target(monitor, self.panel_height(widgets));
@@ -522,6 +526,17 @@ impl Component for Launcher {
         description.append(&detail);
         description.append(&action);
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        //rows are replaced as results change, so the list takes the click and finds the row under the pointer
+        let click = gtk::GestureClick::new();
+        let (clicked, rows) = (sender.clone(), list.downgrade());
+        click.connect_released(move |_, _, x, y| {
+            let Some(rows) = rows.upgrade() else { return };
+            let row = rows.pick(x, y, gtk::PickFlags::DEFAULT).and_then(|target| std::iter::successors(Some(target), |widget| widget.parent()).find(|widget| widget.parent().as_ref() == Some(rows.upcast_ref())));
+            if let Some(index) = row.and_then(|row| std::iter::successors(rows.first_child(), |child| child.next_sibling()).position(|child| child == row)) {
+                clicked.input(Msg::Clicked(index));
+            }
+        });
+        list.add_controller(click);
         let status = label("status");
         let footer = label("footer");
         [top.upcast_ref::<gtk::Widget>(), field.upcast_ref(), description.upcast_ref(), list.upcast_ref(), status.upcast_ref(), footer.upcast_ref()].iter().for_each(|child| panel.append(*child));
@@ -661,6 +676,7 @@ impl Component for Launcher {
             sides,
             pending: vec![],
             scroll: Cell::new(2.0),
+            drawn_rows: RefCell::new(None),
             ticking: None,
             rescan: None,
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
@@ -685,7 +701,7 @@ impl Component for Launcher {
             WidgetExt::realize(&root);
         }
         model.restyle(&widgets);
-        model.render(&widgets, &sender);
+        model.render(&widgets);
         if show.unwrap_or(model.settings().show_on_startup) {
             sender.input(Msg::Toggle(0));
         }
@@ -852,7 +868,7 @@ impl Component for Launcher {
                 }
             }
         }
-        self.render(widgets, &sender);
+        self.render(widgets);
         self.reposition(widgets, false);
     }
 }

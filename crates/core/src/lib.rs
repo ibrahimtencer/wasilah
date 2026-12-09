@@ -1,3 +1,6 @@
+//highlight ranges are lists, and a list of one range is common
+#![allow(clippy::single_range_in_vec_init)]
+
 pub mod actions;
 pub mod calc;
 pub mod describe;

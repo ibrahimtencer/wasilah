@@ -63,7 +63,7 @@ pub fn paths() -> Paths {
 pub fn expand_home(text: &str, home: &std::path::Path) -> PathBuf {
     //a leading ~ means the home folder; ~user is left alone
     match text.strip_prefix('~') {
-        Some(rest) if rest.is_empty() => home.to_path_buf(),
+        Some("") => home.to_path_buf(),
         Some(rest) if rest.starts_with(['/', std::path::MAIN_SEPARATOR]) => home.join(&rest[1..]),
         _ => PathBuf::from(text),
     }

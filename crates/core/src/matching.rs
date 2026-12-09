@@ -146,9 +146,9 @@ pub fn match_name(query: &str, name: &str, options: &Options) -> Option<Match> {
         found(Kind::WordStart, share(typed, length), (start..start + typed).collect())
     } else if let Some(positions) = word_prefixes(&name, &query) {
         found(Kind::WordStart, share(typed, length).saturating_sub(5), positions)
-    } else if let Some(first) = Some(()).filter(|_| options.initials && typed >= 2 && typed == spaceless.len()).and_then(|_| initials.windows(typed).position(|window| window == query)) {
+    } else if let Some(first) = (options.initials && typed >= 2 && typed == spaceless.len()).then(|| initials.windows(typed).position(|window| window == query)).flatten() {
         found(Kind::Initials, share(typed, initials.len()).saturating_sub(if first > 0 { 10 } else { 0 }), (first..first + typed).map(|index| name.starts[index]).collect())
-    } else if let Some(positions) = Some(()).filter(|_| options.fuzzy).and_then(|_| fuzzy_positions(&name, &spaceless)) {
+    } else if let Some(positions) = options.fuzzy.then(|| fuzzy_positions(&name, &spaceless)).flatten() {
         let runs = 1 + positions.windows(2).filter(|pair| pair[1] != pair[0] + 1).count();
         let spread = positions[positions.len() - 1] + 1 - positions[0] - positions.len();
         let at_starts = positions.iter().filter(|position| name.starts.contains(position)).count();

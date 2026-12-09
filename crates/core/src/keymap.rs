@@ -356,8 +356,11 @@ fn base_keymap(defaults: &[(&str, &str)], options: &Options) -> Keymap {
     if options.defaults { default_keymap(defaults, options) } else { Keymap::default() }
 }
 
+//a line's number, its text, and what it reads as
+type Parsed<'a> = (usize, &'a str, Result<(Combo, Option<String>), Problem>);
+
 pub fn load(text: &str, defaults: &[(&str, &str)], actions: &[&str], options: &Options) -> (Keymap, Vec<Warning>) {
-    let parsed: Vec<(usize, &str, Result<(Combo, Option<String>), Problem>)> = text.lines().enumerate().filter_map(|(index, line)| parse_line(line, actions, options).map(|result| (index + 1, line, result))).collect();
+    let parsed: Vec<Parsed> = text.lines().enumerate().filter_map(|(index, line)| parse_line(line, actions, options).map(|result| (index + 1, line, result))).collect();
     let warning = |line: usize, text: &str, problem: Problem| Warning { line, text: text.to_string(), problem };
     let warnings = parsed
         .iter()

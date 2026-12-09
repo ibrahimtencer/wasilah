@@ -1,3 +1,6 @@
+//highlight ranges are lists, and a list of one range is common
+#![allow(clippy::single_range_in_vec_init)]
+
 uniffi::setup_scaffolding!();
 
 mod keys;

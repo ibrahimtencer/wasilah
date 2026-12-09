@@ -1,4 +1,4 @@
-use std::path::MAIN_SEPARATOR;
+use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR};
 
 pub fn tilde(path: &str, home: &str) -> String {
     //writes the home folder as ~
@@ -24,7 +24,7 @@ pub fn folder_line(path: &str, home: &str) -> String {
     //the last four parts of the path, with the leading ~ or / kept only when it comes right before them
     let short = tilde(path, home);
     let parts: Vec<&str> = short.split(MAIN_SEPARATOR).filter(|part| !part.is_empty() && *part != "~").collect();
-    if parts.len() <= 4 { short } else { format!("…{MAIN_SEPARATOR}{}", parts[parts.len() - 4..].join(&MAIN_SEPARATOR.to_string())) }
+    if parts.len() <= 4 { short } else { format!("…{MAIN_SEPARATOR}{}", parts[parts.len() - 4..].join(MAIN_SEPARATOR_STR)) }
 }
 
 #[cfg(all(test, unix))]

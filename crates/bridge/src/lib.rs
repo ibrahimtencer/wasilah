@@ -271,6 +271,8 @@ impl Launcher {
                 SessionEffect::Paste => Some(Effect::Paste),
                 //the macOS and Windows apps open their preferences from their own menus
                 SessionEffect::Preferences => None,
+                //only the Linux app has an output window so far
+                SessionEffect::Output(..) => None,
                 SessionEffect::Notify(summary, body) => {
                     self.listener.notify(summary, body);
                     None

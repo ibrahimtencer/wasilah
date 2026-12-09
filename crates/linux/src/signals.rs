@@ -15,6 +15,13 @@ pub fn block() {
     }
 }
 
+pub fn unblock() {
+    //for a child about to run another program, which would otherwise inherit the blocked signals and ignore them
+    unsafe {
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &quitting(), std::ptr::null_mut());
+    }
+}
+
 pub fn wait(quit: impl Fn() + Send + 'static) {
     //calls back when SIGINT or SIGTERM arrives, so the program can quit cleanly
     std::thread::spawn(move || {

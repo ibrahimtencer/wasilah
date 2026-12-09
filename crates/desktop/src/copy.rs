@@ -38,6 +38,13 @@ pub const SETTINGS_DEFAULT: &str = "{problem}\nThe default settings are in use."
 pub const SHORTCUT_DESCRIPTION: &str = "Show or hide Wasilah";
 pub const TRAY_SHOW: &str = "Show Wasilah";
 pub const TRAY_QUIT: &str = "Quit Wasilah";
+pub const OUTPUT_RUNNING: &str = "Running… Escape closes the window and stops the command.";
+pub const OUTPUT_FINISHED: &str = "Finished";
+pub const OUTPUT_EMPTY: &str = "Finished with no output";
+pub const OUTPUT_FAILED: &str = "Exited with status {status}";
+pub const OUTPUT_KILLED: &str = "Stopped by signal {signal}";
+pub const OUTPUT_CUT: &str = "\n[The rest of the output is not shown.]\n";
+pub const OUTPUT_NOT_STARTED: &str = "The command did not start";
 
 pub fn fill(template: &str, name: &str, value: &str) -> String {
     template.replace(&format!("{{{name}}}"), value)

@@ -4,11 +4,12 @@ pub struct Action {
     pub label: &'static str,
 }
 
-pub const ACTIONS: [Action; 38] = [
+pub const ACTIONS: [Action; 39] = [
     Action { name: "activate", label: "Show or hide the launcher" },
     Action { name: "go", label: "Run the selected result" },
     Action { name: "go-without-hide", label: "Run the selected result and stay open" },
     Action { name: "execute", label: "Run the typed text as a command" },
+    Action { name: "execute-with-output", label: "Run the typed text as a command and show its output" },
     Action { name: "search", label: "Search the web for the typed text" },
     Action { name: "next-action", label: "Choose the next action" },
     Action { name: "prev-action", label: "Choose the previous action" },
@@ -97,6 +98,7 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
         (command("cmd-q", "ctrl-q"), "exit"),
     ]
     .into_iter()
+    .chain(linux.then_some(("ctrl-shift-x", "execute-with-output")))
     .chain(linux.then_some(("ctrl-,", "preferences")))
     .collect()
 }

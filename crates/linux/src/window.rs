@@ -197,11 +197,11 @@ fn display_of(window: &gtk::Window) -> gdk::Display {
     WidgetExt::display(window)
 }
 
-fn xid(window: &gtk::Window) -> Option<u32> {
+pub(crate) fn xid(window: &gtk::Window) -> Option<u32> {
     window.surface().and_downcast::<gdk4_x11::X11Surface>().map(|surface| surface.xid() as u32)
 }
 
-fn monitor_at(display: &gdk::Display, point: Option<(i32, i32)>) -> Option<(Rect, i32)> {
+pub(crate) fn monitor_at(display: &gdk::Display, point: Option<(i32, i32)>) -> Option<(Rect, i32)> {
     //the monitor holding a point given in device pixels, or else the first monitor
     let monitors: Vec<gdk::Monitor> = display.monitors().iter::<gdk::Monitor>().flatten().collect();
     let described = |monitor: &gdk::Monitor| {
@@ -429,6 +429,7 @@ impl Launcher {
                 glib::timeout_add_local_once(Duration::from_millis(delay), move || sender.input(Msg::Timeout(generation)));
             }
             Effect::Notify(summary, body) => system::notify(&summary, &body),
+            Effect::Output(line, arguments) => crate::output::open(&line, &arguments, &self.paths.home, self.x.as_ref(), self.layer),
         });
     }
 

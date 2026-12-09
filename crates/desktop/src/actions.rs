@@ -108,14 +108,20 @@ fn shell(setting: &str, interactive: bool, login: Option<String>, line: &str) ->
     }
 }
 
-pub fn run_command(line: &str, terminal: bool, world: &World) -> Outcome {
-    //runs a line through the shell, so arguments, quotes, and pipes work as typed
+pub fn shell_command(line: &str, world: &World) -> Result<Vec<String>, String> {
+    //the arguments that run a line through the shell, so arguments, quotes, and pipes work as typed
     if refused(line) {
-        Outcome { failed: Some("Wasilah does not run rm.".to_string()), ..Outcome::default() }
+        Err("Wasilah does not run rm.".to_string())
     } else {
         let login = std::env::var("SHELL").ok().filter(|_| cfg!(unix));
-        let arguments = shell(&world.settings.shell, world.settings.shell_interactive, login, line);
-        started(system::spawn(&if terminal { in_terminal(arguments, world) } else { arguments }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() })
+        Ok(shell(&world.settings.shell, world.settings.shell_interactive, login, line))
+    }
+}
+
+pub fn run_command(line: &str, terminal: bool, world: &World) -> Outcome {
+    match shell_command(line, world) {
+        Ok(arguments) => started(system::spawn(&if terminal { in_terminal(arguments, world) } else { arguments }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() }),
+        Err(problem) => Outcome { failed: Some(problem), ..Outcome::default() },
     }
 }
 

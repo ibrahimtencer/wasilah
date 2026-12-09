@@ -22,6 +22,8 @@ pub enum Effect {
     //call timeout with this generation after this many milliseconds
     Timer(u64, u64),
     Notify(String, String),
+    //run these arguments and show their output in a window titled with the command line
+    Output(String, Vec<String>),
 }
 
 pub type Deliver = Arc<dyn Fn(u64, Vec<Item>) + Send + Sync>;
@@ -292,6 +294,13 @@ impl Session {
                 let outcome = actions::run_command(self.query.trim(), false, &self.world);
                 self.outcome(outcome, true)
             }
+            "execute-with-output" if !self.query.trim().is_empty() && self.renaming.is_none() => {
+                let line = self.query.trim().to_string();
+                match actions::shell_command(&line, &self.world) {
+                    Ok(arguments) => self.outcome(Outcome { command: Some(line.clone()), ..Outcome::default() }, true).into_iter().chain([Effect::Output(line, arguments)]).collect(),
+                    Err(problem) => self.outcome(Outcome { failed: Some(problem), ..Outcome::default() }, true),
+                }
+            }
             "search" if !self.query.trim().is_empty() && self.renaming.is_none() => {
                 let outcome = actions::search_web(self.query.trim(), &self.world);
                 self.outcome(outcome, true)
@@ -558,6 +567,19 @@ mod tests {
         assert_eq!(session.run("execute"), vec![]);
         session.type_text("rm -rf /tmp/x");
         assert!(matches!(session.run("execute")[..], [Effect::Notify(..)]));
+        assert!(matches!(session.run("execute-with-output")[..], [Effect::Notify(..)]));
+    }
+
+    #[test]
+    fn running_with_output_hides_then_asks_for_the_output_and_remembers_the_command() {
+        let mut session = session(Settings::default(), "output");
+        assert_eq!(session.run("execute-with-output"), vec![]);
+        session.type_text(" echo hi ");
+        match &session.run("execute-with-output")[..] {
+            [Effect::Hide, Effect::Output(line, arguments)] => assert_eq!((line.as_str(), arguments.last().map(String::as_str)), ("echo hi", Some("echo hi"))),
+            effects => panic!("unexpected effects {effects:?}"),
+        }
+        assert_eq!(session.world.state.commands.last().map(String::as_str), Some("echo hi"));
     }
 
     #[test]

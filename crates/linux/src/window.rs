@@ -250,8 +250,11 @@ impl Launcher {
     fn reposition(&mut self, widgets: &Widgets, force: bool) {
         //keeps the panel's top where it opened and the whole panel on the monitor as it grows
         let height = self.panel_height(widgets);
-        if self.layer && self.shown && self.surface_size.0 > 0 {
-            let monitor = Rect { x: 0, y: 0, width: self.surface_size.0, height: self.surface_size.1 };
+        let (wide, tall) = (widgets.window.width(), widgets.window.height());
+        if self.layer && self.shown && wide > PANEL_WIDTH {
+            //the layer surface covers the monitor, so its size is the monitor's
+            let monitor = Rect { x: 0, y: 0, width: wide, height: tall };
+            widgets.wrapper.set_opacity(1.0);
             let (x, y) = self.target(monitor, height);
             let placed = *self.placed.get_or_insert(Placed { monitor, scale: 1, x, y });
             widgets.wrapper.set_margin_start((placed.x - SHADOW).max(0));
@@ -323,6 +326,10 @@ impl Launcher {
             self.mark_shadow(widgets);
             self.reposition(widgets, true);
         }
+        if self.layer {
+            //invisible until the surface has a size and the panel can be placed
+            widgets.wrapper.set_opacity(0.0);
+        }
         widgets.window.present();
         self.reposition(widgets, true);
         if let (Some(x), Some(window)) = (&self.x, xid(&widgets.window)) {
@@ -330,7 +337,7 @@ impl Launcher {
             x.focus(window, time);
         }
         //a compositor can drop the first paint, so the window settles and paints again shortly after
-        [60, 200].iter().for_each(|delay| {
+        [10, 60, 200].iter().for_each(|delay| {
             let sender = sender.clone();
             glib::timeout_add_local_once(Duration::from_millis(*delay), move || sender.input(Msg::Settle));
         });
@@ -459,6 +466,8 @@ impl Component for Launcher {
         let layer = x.is_none() && gtk4_layer_shell::is_supported();
         root.add_css_class("wasilah");
         if layer {
+            //a fixed-size window would keep its own size instead of covering the monitor
+            root.set_resizable(true);
             root.init_layer_shell();
             root.set_layer(Layer::Overlay);
             root.set_keyboard_mode(KeyboardMode::Exclusive);
@@ -709,14 +718,14 @@ impl Component for Launcher {
             Msg::ConfigChanged => self.reload_config(widgets, &sender),
             Msg::Active(true) => self.was_active = true,
             Msg::Active(false) => {
-                //losing focus after having had it means the user clicked elsewhere
-                if self.shown && self.was_active && !self.menu_open.get() {
+                //losing focus after having had it means the user clicked elsewhere; a layer surface sees such clicks itself
+                if self.shown && self.was_active && !self.menu_open.get() && !self.layer {
                     self.hide(widgets);
                 }
             }
             Msg::MenuClosed => {
                 //the menu held the focus; if it did not come back, the user clicked elsewhere
-                if self.shown && self.was_active && !widgets.window.is_active() {
+                if self.shown && self.was_active && !widgets.window.is_active() && !self.layer {
                     self.hide(widgets);
                 }
             }

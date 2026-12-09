@@ -15,7 +15,7 @@ use wasilah_desktop::plugins::{PLUGINS, setting_label};
 use wasilah_desktop::session::{self, Effect as SessionEffect, Session};
 use wasilah_desktop::settings::{self, Setting, Settings};
 use wasilah_desktop::sources::text::with_copied;
-use wasilah_desktop::{actions, files, watch};
+use wasilah_desktop::{actions, copy, files, watch};
 
 pub use keys::{Hotkey, KeyEvent};
 
@@ -75,6 +75,72 @@ pub struct View {
     pub auto_show_list: bool,
     pub animation: bool,
     pub theme: String,
+}
+
+//the wording of the app's windows and notifications; braces mark text to fill in
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Wording {
+    pub menu: String,
+    pub preferences: String,
+    pub preferences_title: String,
+    pub general: String,
+    pub plugins: String,
+    pub login: String,
+    pub show_on_startup: String,
+    pub settings_window: String,
+    pub auto_show_list: String,
+    pub fuzzy: String,
+    pub initials: String,
+    pub shortcuts: String,
+    pub shortcuts_help: String,
+    pub recording: String,
+    pub no_shortcut: String,
+    pub configure: String,
+    pub unavailable: String,
+    pub switch_tooltip: String,
+    pub config_title: String,
+    pub setting_not_saved: String,
+    pub shortcut_not_saved: String,
+    pub login_not_changed: String,
+    pub settings_not_opened: String,
+    pub shortcut_taken: String,
+    pub shortcut_taken_body: String,
+    pub tray_show: String,
+    pub tray_quit: String,
+}
+
+#[uniffi::export]
+pub fn wording() -> Wording {
+    let text = |value: &str| value.to_string();
+    Wording {
+        menu: text(copy::MENU),
+        preferences: text(copy::PREFERENCES),
+        preferences_title: text(copy::PREFERENCES_TITLE),
+        general: text(copy::GENERAL),
+        plugins: text(copy::PLUGINS),
+        login: text(copy::LOGIN),
+        show_on_startup: text(copy::SHOW_ON_STARTUP),
+        settings_window: text(copy::SETTINGS_WINDOW),
+        auto_show_list: text(copy::AUTO_SHOW_LIST),
+        fuzzy: text(copy::FUZZY),
+        initials: text(copy::INITIALS),
+        shortcuts: text(copy::SHORTCUTS),
+        shortcuts_help: text(copy::SHORTCUTS_HELP),
+        recording: text(copy::RECORDING),
+        no_shortcut: text(copy::NO_SHORTCUT),
+        configure: text(copy::CONFIGURE),
+        unavailable: text(copy::UNAVAILABLE),
+        switch_tooltip: text(copy::SWITCH_TOOLTIP),
+        config_title: text(copy::CONFIG_TITLE),
+        setting_not_saved: text(copy::SETTING_NOT_SAVED),
+        shortcut_not_saved: text(copy::SHORTCUT_NOT_SAVED),
+        login_not_changed: text(copy::LOGIN_NOT_CHANGED),
+        settings_not_opened: text(copy::SETTINGS_NOT_OPENED),
+        shortcut_taken: text(copy::SHORTCUT_TAKEN),
+        shortcut_taken_body: text(copy::SHORTCUT_TAKEN_BODY),
+        tray_show: text(copy::TRAY_SHOW),
+        tray_quit: text(copy::TRAY_QUIT),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -245,7 +311,7 @@ impl Launcher {
     fn read_keymap(&self) {
         let (keymap, warnings) = loading::read_keymap(&self.paths, &self.options());
         if !warnings.is_empty() {
-            self.listener.notify("Some shortcuts could not be read".to_string(), warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
+            self.listener.notify(copy::KEYMAP_UNREADABLE.to_string(), warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
         }
         self.config().keymap = keymap;
         self.listener.hotkeys_changed();
@@ -258,7 +324,7 @@ impl Launcher {
     pub fn new(listener: Arc<dyn Listener>) -> Arc<Self> {
         let paths = wasilah_desktop::paths::paths();
         let settings = loading::read_settings(&paths).unwrap_or_else(|problem| {
-            listener.notify("The settings file has a mistake".to_string(), format!("{problem}\nThe default settings are in use."));
+            listener.notify(copy::SETTINGS_MISTAKE.to_string(), copy::fill(copy::SETTINGS_DEFAULT, "problem", &problem));
             Settings::default()
         });
         let world = loading::initial(paths.clone(), settings);
@@ -394,7 +460,7 @@ impl Launcher {
                     };
                     self.effects(effects);
                 }
-                Err(problem) => self.listener.notify("The settings file has a mistake".to_string(), format!("{problem}\nThe settings in use stay as they were.")),
+                Err(problem) => self.listener.notify(copy::SETTINGS_MISTAKE.to_string(), copy::fill(copy::SETTINGS_KEPT, "problem", &problem)),
             }
         }
         let after = self.settings();

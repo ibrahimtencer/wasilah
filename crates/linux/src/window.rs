@@ -16,7 +16,7 @@ use wasilah_desktop::paths::Paths;
 use wasilah_desktop::session::{Effect, Row, Session};
 use wasilah_desktop::settings::Settings;
 use wasilah_desktop::sources::text::with_copied;
-use wasilah_desktop::{actions, files, system, watch};
+use wasilah_desktop::{actions, copy, files, system, watch};
 
 use crate::keys::{self, Sides};
 use crate::x11::{Hotkeys, X};
@@ -391,7 +391,7 @@ impl Launcher {
         let options = loading::keymap_options(self.settings(), keys::platform_name);
         let (keymap, warnings) = loading::read_keymap(&self.paths, &options);
         if !warnings.is_empty() {
-            system::notify("Some shortcuts could not be read", &warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
+            system::notify(copy::KEYMAP_UNREADABLE, &warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
         }
         let activate: Vec<Combo> = keymap.combos("activate").cloned().collect();
         if let (Some(hotkeys), Some(x)) = (&self.hotkeys, &self.x) {
@@ -402,7 +402,7 @@ impl Launcher {
             self.portal = None;
             if !activate.is_empty() && crate::portal::available() {
                 let pressed = self.toggle.clone();
-                self.portal = crate::portal::bind(&activate, "Show or hide Wasilah", move || pressed.emit(Msg::Toggle(0)));
+                self.portal = crate::portal::bind(&activate, copy::SHORTCUT_DESCRIPTION, move || pressed.emit(Msg::Toggle(0)));
             }
         }
         self.keymap = keymap;
@@ -421,7 +421,7 @@ impl Launcher {
                     let effects = self.session.set_world(world);
                     self.effects(effects, widgets, sender);
                 }
-                Err(problem) => system::notify("The settings file has a mistake", &format!("{problem}\nThe settings in use stay as they were.")),
+                Err(problem) => system::notify(copy::SETTINGS_MISTAKE, &copy::fill(copy::SETTINGS_KEPT, "problem", &problem)),
             }
         }
         let after = self.settings().clone();
@@ -470,7 +470,7 @@ impl Component for Launcher {
         relm4::set_global_css(include_str!("style.css"));
         let paths = wasilah_desktop::paths::paths();
         let settings = loading::read_settings(&paths).unwrap_or_else(|problem| {
-            system::notify("The settings file has a mistake", &format!("{problem}\nThe default settings are in use."));
+            system::notify(copy::SETTINGS_MISTAKE, &copy::fill(copy::SETTINGS_DEFAULT, "problem", &problem));
             Settings::default()
         });
         let display = display_of(&root);
@@ -492,9 +492,9 @@ impl Component for Launcher {
         let typed = label("typed");
         typed.set_hexpand(true);
         typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
-        let preferences = gtk::Button::builder().label("Preferences").has_frame(false).build();
+        let preferences = gtk::Button::builder().label(copy::PREFERENCES).has_frame(false).build();
         let popover = gtk::Popover::builder().child(&preferences).has_arrow(false).build();
-        let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text("Menu").popover(&popover).build();
+        let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text(copy::MENU).popover(&popover).build();
         menu.add_css_class("menu");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         top.append(&typed);
@@ -787,13 +787,13 @@ impl Component for Launcher {
                     let changed = sender.clone();
                     preferences::open(&mut self.preferences, preferences::Context { paths: self.paths.clone(), unavailable: self.session.world.unavailable.to_vec(), changed: Box::new(move || changed.input(Msg::ConfigChanged)) });
                 } else if let Err(problem) = actions::open_file(&self.paths.settings(), None, &self.session.world) {
-                    system::notify("The settings file did not open", &files::message(&problem));
+                    system::notify(copy::SETTINGS_NOT_OPENED, &files::message(&problem));
                 }
             }
             Msg::Restyle => self.restyle(widgets),
             Msg::Taken(combos) => {
                 let options = loading::keymap_options(self.settings(), keys::platform_name);
-                system::notify("A shortcut is taken", &format!("Another program already uses {}, so it will not show the launcher.", combos.iter().map(|combo| format_combo(combo, &options)).collect::<Vec<_>>().join(", ")));
+                system::notify(copy::SHORTCUT_TAKEN, &copy::fill(copy::SHORTCUT_TAKEN_BODY, "shortcuts", &combos.iter().map(|combo| format_combo(combo, &options)).collect::<Vec<_>>().join(", ")));
             }
         }
         self.render(widgets, &sender);

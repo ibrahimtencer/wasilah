@@ -2,6 +2,7 @@ pub mod actions;
 pub mod apps;
 #[cfg(target_os = "linux")]
 pub mod autostart;
+pub mod copy;
 pub mod files;
 pub mod indexing;
 pub mod item;

@@ -1,0 +1,38 @@
+//wording shared by every app's windows and notifications; braces mark text filled in with fill
+
+pub const MENU: &str = "Menu";
+pub const PREFERENCES: &str = "Preferences";
+pub const PREFERENCES_TITLE: &str = "Wasilah Preferences";
+pub const GENERAL: &str = "General";
+pub const PLUGINS: &str = "Plugins";
+pub const LOGIN: &str = "Start Wasilah when you log in";
+pub const SHOW_ON_STARTUP: &str = "Show the window when Wasilah starts";
+pub const SETTINGS_WINDOW: &str = "Open this window for Preferences, instead of the settings file";
+pub const AUTO_SHOW_LIST: &str = "Open the result list as you type";
+pub const FUZZY: &str = "Match letters anywhere in a name, in order (fuzzy matching)";
+pub const INITIALS: &str = "Match the first letters of words (initials)";
+pub const SHORTCUTS: &str = "Shortcuts";
+pub const SHORTCUTS_HELP: &str = "Click a shortcut, then press the new keys. Backspace removes it, and Escape cancels.";
+pub const RECORDING: &str = "Press a shortcut…";
+pub const NO_SHORTCUT: &str = "None";
+pub const CONFIGURE: &str = "Configure";
+pub const UNAVAILABLE: &str = "Unavailable: the {program} program is not installed.";
+pub const SWITCH_TOOLTIP: &str = "Turn {plugin} on or off";
+pub const CONFIG_TITLE: &str = "{plugin} settings";
+pub const SETTING_NOT_SAVED: &str = "The setting was not saved";
+pub const SHORTCUT_NOT_SAVED: &str = "The shortcut was not saved";
+pub const LOGIN_NOT_CHANGED: &str = "Startup on login was not changed";
+pub const SETTINGS_NOT_OPENED: &str = "The settings file did not open";
+pub const SHORTCUT_TAKEN: &str = "A shortcut is taken";
+pub const SHORTCUT_TAKEN_BODY: &str = "Another program already uses {shortcuts}, so it will not show the launcher.";
+pub const KEYMAP_UNREADABLE: &str = "Some shortcuts could not be read";
+pub const SETTINGS_MISTAKE: &str = "The settings file has a mistake";
+pub const SETTINGS_KEPT: &str = "{problem}\nThe settings in use stay as they were.";
+pub const SETTINGS_DEFAULT: &str = "{problem}\nThe default settings are in use.";
+pub const SHORTCUT_DESCRIPTION: &str = "Show or hide Wasilah";
+pub const TRAY_SHOW: &str = "Show Wasilah";
+pub const TRAY_QUIT: &str = "Quit Wasilah";
+
+pub fn fill(template: &str, name: &str, value: &str) -> String {
+    template.replace(&format!("{{{name}}}"), value)
+}

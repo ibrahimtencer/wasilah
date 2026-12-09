@@ -6,6 +6,7 @@ mod renderer;
 mod repaint;
 mod shape;
 mod signals;
+mod upgrade;
 mod window;
 mod x11;
 

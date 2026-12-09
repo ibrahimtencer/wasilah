@@ -19,6 +19,7 @@ use wasilah_desktop::sources::text::with_copied;
 use wasilah_desktop::{actions, copy, files, system, watch};
 
 use crate::keys::{self, Sides};
+use crate::upgrade::{self, Executable, Stamp};
 use crate::x11::{Hotkeys, X};
 use crate::{preferences, shape};
 
@@ -53,6 +54,12 @@ pub enum Msg {
     MenuClosed,
     Restyle,
     Taken(Vec<Combo>),
+    //the folder holding the program's own file changed
+    ExecutableChanged,
+    //checks whether that file changed and has settled, with its stamp at the last check
+    CheckExecutable(Option<Stamp>),
+    Verified(Stamp, bool),
+    Restart(Stamp),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -89,6 +96,8 @@ pub struct Launcher {
     _watchers: Vec<notify::RecommendedWatcher>,
     index_watcher: Option<notify::RecommendedWatcher>,
     preferences: Option<gtk::Window>,
+    executable: Option<Executable>,
+    checking_executable: bool,
     menu_open: Rc<Cell<bool>>,
     portal: Option<crate::portal::Binding>,
     portal_combos: Vec<Combo>,
@@ -618,6 +627,9 @@ impl Component for Launcher {
         let store = watch::folders(&[wasilah_desktop::indexing::password_store(&paths.home)], true, move || changed.emit(Msg::Changed(Kind::Passwords)));
         let changed = sender.input_sender().clone();
         let recent = watch::folders(&[glib::user_data_dir()], false, move || changed.emit(Msg::Changed(Kind::Recent)));
+        let executable = upgrade::executable();
+        let changed = sender.input_sender().clone();
+        let own = executable.as_ref().and_then(|executable| watch::folders(&watch::file_folders(&executable.path), false, move || changed.emit(Msg::ExecutableChanged)));
         let monitor = gio::AppInfoMonitor::get();
         let changed = sender.clone();
         monitor.connect_changed(move |_| changed.input(Msg::Changed(Kind::Apps)));
@@ -652,9 +664,11 @@ impl Component for Launcher {
             ticking: None,
             rescan: None,
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
-            _watchers: config.into_iter().chain(store).chain(recent).collect(),
+            _watchers: config.into_iter().chain(store).chain(recent).chain(own).collect(),
             index_watcher: None,
             preferences: None,
+            executable,
+            checking_executable: false,
             menu_open,
             portal: None,
             portal_combos: vec![],
@@ -794,6 +808,48 @@ impl Component for Launcher {
             Msg::Taken(combos) => {
                 let options = loading::keymap_options(self.settings(), keys::platform_name);
                 system::notify(copy::SHORTCUT_TAKEN, &copy::fill(copy::SHORTCUT_TAKEN_BODY, "shortcuts", &combos.iter().map(|combo| format_combo(combo, &options)).collect::<Vec<_>>().join(", ")));
+            }
+            Msg::ExecutableChanged if !self.checking_executable => {
+                self.checking_executable = true;
+                let sender = sender.clone();
+                glib::timeout_add_local_once(Duration::from_secs(2), move || sender.input(Msg::CheckExecutable(None)));
+            }
+            Msg::ExecutableChanged => {}
+            Msg::CheckExecutable(last) => {
+                //a new file counts once it has stayed the same for two seconds, since package managers may write it in pieces
+                if let Some(executable) = &self.executable {
+                    let now = upgrade::stamp(&executable.path);
+                    if now == Some(executable.started_as) {
+                        self.checking_executable = false;
+                    } else if let Some(settled) = now.filter(|_| now == last) {
+                        let (path, verified) = (executable.path.clone(), sender.input_sender().clone());
+                        std::thread::spawn(move || verified.emit(Msg::Verified(settled, upgrade::runs(&path))));
+                    } else {
+                        let sender = sender.clone();
+                        glib::timeout_add_local_once(Duration::from_secs(2), move || sender.input(Msg::CheckExecutable(now)));
+                    }
+                }
+            }
+            Msg::Verified(settled, runs) => {
+                self.checking_executable = false;
+                if runs {
+                    sender.input(Msg::Restart(settled));
+                } else {
+                    eprintln!("wasilah: the program file changed, but the new one does not start; staying on this one");
+                }
+            }
+            Msg::Restart(settled) => {
+                //restarts only while nothing is on screen, and checks again later otherwise
+                if let Some(executable) = &self.executable {
+                    if upgrade::stamp(&executable.path) != Some(settled) {
+                        sender.input(Msg::ExecutableChanged);
+                    } else if self.shown || self.preferences.as_ref().is_some_and(|window| window.is_visible()) {
+                        let sender = sender.clone();
+                        glib::timeout_add_local_once(Duration::from_secs(5), move || sender.input(Msg::Restart(settled)));
+                    } else {
+                        eprintln!("wasilah: cannot restart into the new program file: {}", upgrade::restart(&executable.path));
+                    }
+                }
             }
         }
         self.render(widgets, &sender);

@@ -18,6 +18,8 @@ pub enum Target {
     File(PathBuf),
     Url(String),
     Text(String),
+    //an emoji or symbol, copied and counted as a use
+    Character(String),
     Snippet(PathBuf),
     Password(String),
     System(Vec<String>),

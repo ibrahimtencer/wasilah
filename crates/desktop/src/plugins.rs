@@ -9,7 +9,7 @@ pub struct Plugin {
     pub settings: &'static [&'static str],
 }
 
-pub const PLUGINS: [Plugin; 15] = [
+pub const PLUGINS: [Plugin; 16] = [
     Plugin { id: "applications", name: "Applications", description: "Starts your installed applications.", icon: "system-run", program: None, settings: &[] },
     Plugin { id: "commands", name: "Commands", description: "Runs any program on your PATH, with arguments.", icon: "utilities-terminal", program: None, settings: &[] },
     Plugin { id: "directories", name: "Directories", description: "Opens your user folders and the folders of recently used files.", icon: "folder", program: None, settings: &["directory.home-only"] },
@@ -22,6 +22,7 @@ pub const PLUGINS: [Plugin; 15] = [
     Plugin { id: "dice", name: "Dice", description: "Rolls dice written in notation such as 3d6+2.", icon: "applications-games", program: Some("rolldice"), settings: &[] },
     Plugin { id: "clipboard", name: "Clipboard History", description: "Remembers the last 50 texts copied during this session.", icon: "edit-paste", program: None, settings: &[] },
     Plugin { id: "snippets", name: "Snippets", description: "Copies the text files in your snippets folder.", icon: "text-x-generic", program: None, settings: &[] },
+    Plugin { id: "symbols", name: "Emoji and Symbols", description: "Copies emoji and symbols found by name after a colon, such as :fire or :arrow.", icon: "face-smile", program: None, settings: &[] },
     Plugin { id: "pass", name: "Password Store", description: "Copies passwords from your pass store.", icon: "dialog-password", program: Some("pass"), settings: &[] },
     Plugin { id: "system", name: "System", description: "Locks the screen, logs out, suspends, restarts, and shuts down.", icon: "system-shutdown", program: None, settings: &[] },
     Plugin { id: "bookmarks", name: "Bookmarks", description: "Opens your Firefox and Chrome bookmarks.", icon: "user-bookmarks", program: None, settings: &[] },

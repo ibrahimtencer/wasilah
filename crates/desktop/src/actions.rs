@@ -56,7 +56,7 @@ pub fn choices(item: &Item, world: &World) -> Vec<Choice> {
             runs.chain([choice("Open", Act::Open)]).chain(others).chain([choice("Open folder", Act::OpenFolder), copy(), choice("Move to trash", Act::Trash), choice("Rename to", Act::Rename)]).collect()
         }
         Target::Url(_) => vec![choice("Open", Act::Open), copy()],
-        Target::Text(_) | Target::Snippet(_) => vec![copy()],
+        Target::Text(_) | Target::Character(_) | Target::Snippet(_) => vec![copy()],
         Target::Password(_) => vec![choice("Copy password", Act::Copy)],
         Target::System(_) => vec![choice("Run", Act::Run)],
     }
@@ -161,6 +161,7 @@ pub fn perform(item: &Item, act: &Act, world: &World) -> Outcome {
         (Target::Url(url), Act::Open) => started(system::spawn(&system::url_command(url), None), used),
         (Target::Url(url), Act::Copy) => copied(url.clone()),
         (Target::Text(text), _) => copied(text.clone()),
+        (Target::Character(text), _) => Outcome { copy: Some(text.clone()), ..used },
         (Target::Snippet(path), _) => match std::fs::read_to_string(path) {
             Ok(text) => copied(text),
             Err(error) => Outcome { failed: Some(crate::files::message(&error)), ..Outcome::default() },

@@ -9,6 +9,7 @@ pub mod applications;
 pub mod bookmarks;
 pub mod commands;
 pub mod files;
+pub mod symbols;
 pub mod text;
 pub mod tools;
 pub mod web;
@@ -27,7 +28,7 @@ pub struct Source {
     pub slow: Option<fn(&Query, &World) -> bool>,
 }
 
-pub const SOURCES: [Source; 15] = [
+pub const SOURCES: [Source; 16] = [
     Source { plugin: "applications", find: applications::find, slow: None },
     Source { plugin: "commands", find: commands::find, slow: None },
     Source { plugin: "directories", find: files::directories, slow: None },
@@ -40,6 +41,7 @@ pub const SOURCES: [Source; 15] = [
     Source { plugin: "dice", find: tools::dice, slow: Some(|query, _| wasilah_core::query::dice(query.text)) },
     Source { plugin: "clipboard", find: text::clipboard, slow: None },
     Source { plugin: "snippets", find: text::snippets, slow: None },
+    Source { plugin: "symbols", find: symbols::find, slow: None },
     Source { plugin: "pass", find: text::passwords, slow: None },
     Source { plugin: "system", find: tools::system, slow: None },
     Source { plugin: "bookmarks", find: bookmarks::find, slow: None },

@@ -5,7 +5,7 @@ use wasilah_core::matching::Options;
 use wasilah_core::usage::learned_boost;
 
 use crate::item::Item;
-use crate::sources::{Query, SOURCES, Source};
+use crate::sources::{Query, SOURCES, Source, symbols};
 use crate::store::learned_for;
 use crate::world::World;
 
@@ -16,7 +16,8 @@ fn query<'a>(text: &'a str, world: &World, now: i64) -> Query<'a> {
 }
 
 fn runs(source: &Source, query: &Query, world: &World) -> bool {
-    !query.text.trim().is_empty() && world.enabled(source.plugin)
+    //a leading colon asks for emoji and symbols alone
+    !query.text.trim().is_empty() && world.enabled(source.plugin) && (source.plugin == "symbols") == symbols::wanted(query.text).is_some()
 }
 
 pub fn merge(shown: Vec<Item>, added: Vec<Item>) -> Vec<Item> {
@@ -111,6 +112,12 @@ mod tests {
         assert_eq!(titles("ls -la", &world()), vec!["ls -la", "ls -la /tmp"]);
         assert!(fast("rm -rf x", &world(), 0).iter().all(|item| item.plugin != "commands"));
         assert!(fast("rm", &world(), 0).iter().all(|item| item.plugin != "commands"));
+    }
+
+    #[test]
+    fn a_leading_colon_searches_emoji_and_symbols_alone() {
+        assert!(fast(":fi", &world(), 0).iter().all(|item| item.plugin == "symbols"));
+        assert!(fast("fi", &world(), 0).iter().all(|item| item.plugin != "symbols"));
     }
 
     #[test]

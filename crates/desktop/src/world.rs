@@ -22,13 +22,6 @@ pub struct Bookmark {
     pub url: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SearchEngine {
-    pub name: String,
-    //a URL with {searchTerms} where the query goes
-    pub template: String,
-}
-
 pub type Listings = Arc<Mutex<HashMap<PathBuf, (SystemTime, Vec<Indexed>)>>>;
 
 //everything a search reads, cheap to clone into worker threads
@@ -49,7 +42,6 @@ pub struct World {
     pub clipboard: Arc<Vec<String>>,
     pub passwords: Arc<Vec<String>>,
     pub bookmarks: Arc<Vec<Bookmark>>,
-    pub engines: Arc<Vec<SearchEngine>>,
     pub system: Arc<Vec<SystemAction>>,
     //ids of plugins whose program is missing
     pub unavailable: Arc<Vec<&'static str>>,

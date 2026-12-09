@@ -39,8 +39,8 @@ pub struct Settings {
     pub keymap_separator: char,
     pub directory_home_only: bool,
     pub file_index: FileIndex,
-    pub opensearch_use_internal: bool,
-    pub opensearch_search_engines: Vec<String>,
+    //names and web addresses with {query}, the default first
+    pub search_engines: Vec<(String, String)>,
 }
 
 fn lookup<'a>(document: &'a DocumentMut, key: &str) -> Option<&'a Item> {
@@ -90,8 +90,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             exclude_folders: list("file-index.exclude-folders"),
             rescan_minutes: number("file-index.rescan-minutes"),
         },
-        opensearch_use_internal: flag("opensearch.use-internal"),
-        opensearch_search_engines: list("opensearch.search-engines"),
+        search_engines: item("search-engines", Item::is_table_like).as_table_like().map(|table| table.iter().filter_map(|(name, url)| Some((name.to_string(), url.as_str()?.to_string()))).collect()).unwrap_or_default(),
     })
 }
 
@@ -161,6 +160,13 @@ mod tests {
         assert!(settings.fuzzy_matching && settings.directory_home_only && !settings.auto_show_list && settings.wrap_around);
         assert_eq!(settings.file_index.max_entries, 20000);
         assert_eq!(settings.keymap_separator, '-');
+        assert_eq!(settings.search_engines[0], ("DuckDuckGo".to_string(), "https://duckduckgo.com/?q={query}".to_string()));
+    }
+
+    #[test]
+    fn the_users_search_engines_replace_the_defaults_in_order() {
+        let settings = parse("[search-engines]\nWiki = \"https://w.example/?s={query}\"\n\"Arch Wiki\" = \"https://a.example/{query}\"\nBroken = 3\n").unwrap();
+        assert_eq!(settings.search_engines, vec![("Wiki".to_string(), "https://w.example/?s={query}".to_string()), ("Arch Wiki".to_string(), "https://a.example/{query}".to_string())]);
     }
 
     #[test]

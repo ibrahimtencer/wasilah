@@ -4,11 +4,12 @@ pub struct Action {
     pub label: &'static str,
 }
 
-pub const ACTIONS: [Action; 37] = [
+pub const ACTIONS: [Action; 38] = [
     Action { name: "activate", label: "Show or hide the launcher" },
     Action { name: "go", label: "Run the selected result" },
     Action { name: "go-without-hide", label: "Run the selected result and stay open" },
     Action { name: "execute", label: "Run the typed text as a command" },
+    Action { name: "search", label: "Search the web for the typed text" },
     Action { name: "next-action", label: "Choose the next action" },
     Action { name: "prev-action", label: "Choose the previous action" },
     Action { name: "next-match", label: "Select the next result" },
@@ -58,6 +59,7 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
         ("kp_enter", "go"),
         ("shift-enter", "go-without-hide"),
         ("ctrl-x", "execute"),
+        (command("cmd-s", "ctrl-s"), "search"),
         ("tab", "next-action"),
         ("shift-tab", "prev-action"),
         ("down", "next-match"),

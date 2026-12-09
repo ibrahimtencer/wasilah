@@ -65,7 +65,7 @@ mod tests {
     }
 
     fn titles(text: &str, world: &World) -> Vec<String> {
-        fast(text, world, 0).into_iter().filter(|item| item.plugin != "web-search").map(|item| item.title).collect()
+        fast(text, world, 0).into_iter().map(|item| item.title).collect()
     }
 
     #[test]

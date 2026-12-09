@@ -119,6 +119,18 @@ pub fn run_command(line: &str, terminal: bool, world: &World) -> Outcome {
     }
 }
 
+fn encoded(text: &str) -> String {
+    text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect()
+}
+
+pub fn search_web(text: &str, world: &World) -> Outcome {
+    //opens the default search engine's page for the text in the default browser
+    match world.settings.search_engines.first() {
+        Some((_, url)) => started(system::spawn(&system::url_command(&url.replace("{query}", &encoded(text))), None), Outcome::default()),
+        None => Outcome { failed: Some("No search engine is set in the settings file.".to_string()), ..Outcome::default() },
+    }
+}
+
 fn copy_password(name: String) {
     //pass can wait on a passphrase prompt, so this reports when it ends
     std::thread::spawn(move || match std::process::Command::new("pass").args(["-c", &name]).stdin(std::process::Stdio::null()).output() {
@@ -189,5 +201,10 @@ mod tests {
         assert_eq!(shell("", true, login(), "ll"), words(&["/bin/zsh", "-i", "-c", "ll"]));
         assert_eq!(shell("", true, Some(String::new()), "ls"), system::shell("ls"));
         assert_eq!(shell("", false, None, "ls"), system::shell("ls"));
+    }
+
+    #[test]
+    fn search_text_is_percent_encoded() {
+        assert_eq!(encoded("a b&c/é"), "a%20b%26c%2F%C3%A9");
     }
 }

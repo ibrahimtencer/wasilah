@@ -291,6 +291,10 @@ impl Session {
                 let outcome = actions::run_command(self.query.trim(), false, &self.world);
                 self.outcome(outcome, true)
             }
+            "search" if !self.query.trim().is_empty() && self.renaming.is_none() => {
+                let outcome = actions::search_web(self.query.trim(), &self.world);
+                self.outcome(outcome, true)
+            }
             "next-action" => {
                 self.choice = (self.choice + 1) % cycle;
                 vec![]
@@ -408,7 +412,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("wasilah-session-{folder}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let apps = (1..=12).map(|number| AppEntry { id: format!("{number}.desktop"), name: format!("Tool {number:02}"), exec: "true".into(), visible: true, ..AppEntry::default() }).collect();
-        let world = World { apps: Arc::new(apps), paths: Arc::new(Paths { home: root.clone(), config: root.join("config"), data: root.join("data"), state: root.join("state") }), settings: Arc::new(Settings { disabled_plugins: vec!["web-search".into(), "recent-folders".into()], ..settings }), state: Arc::new(State { queries: vec!["old".into(), "older".into()], commands: vec![] }), ..World::default() };
+        let world = World { apps: Arc::new(apps), paths: Arc::new(Paths { home: root.clone(), config: root.join("config"), data: root.join("data"), state: root.join("state") }), settings: Arc::new(Settings { disabled_plugins: vec!["recent-folders".into()], ..settings }), state: Arc::new(State { queries: vec!["old".into(), "older".into()], commands: vec![] }), ..World::default() };
         Session::new(world, Arc::new(|_, _| ()))
     }
 

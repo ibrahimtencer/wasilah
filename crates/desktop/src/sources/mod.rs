@@ -27,7 +27,7 @@ pub struct Source {
     pub slow: Option<fn(&Query, &World) -> bool>,
 }
 
-pub const SOURCES: [Source; 16] = [
+pub const SOURCES: [Source; 15] = [
     Source { plugin: "applications", find: applications::find, slow: None },
     Source { plugin: "commands", find: commands::find, slow: None },
     Source { plugin: "directories", find: files::directories, slow: None },
@@ -41,7 +41,6 @@ pub const SOURCES: [Source; 16] = [
     Source { plugin: "clipboard", find: text::clipboard, slow: None },
     Source { plugin: "snippets", find: text::snippets, slow: None },
     Source { plugin: "pass", find: text::passwords, slow: None },
-    Source { plugin: "web-search", find: web::search, slow: None },
     Source { plugin: "system", find: tools::system, slow: None },
     Source { plugin: "bookmarks", find: bookmarks::find, slow: None },
 ];

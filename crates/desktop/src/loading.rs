@@ -7,7 +7,7 @@ use wasilah_core::keymap::{self, Key, Keymap, Options, Warning};
 use crate::apps::AppEntry;
 use crate::paths::Paths;
 use crate::settings::{self, Settings};
-use crate::sources::{bookmarks, web};
+use crate::sources::bookmarks;
 use crate::system::{self, SystemAction};
 use crate::world::{Bookmark, Indexed, World};
 use crate::{files, indexing, plugins, store};
@@ -119,7 +119,7 @@ pub fn apply(world: World, part: Part) -> World {
 }
 
 pub fn with_settings(world: World, settings: Settings) -> World {
-    World { engines: Arc::new(web::engines(&settings, &world.paths.home)), settings: Arc::new(settings), ..world }
+    World { settings: Arc::new(settings), ..world }
 }
 
 pub fn initial(paths: Paths, settings: Settings) -> World {

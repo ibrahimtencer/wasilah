@@ -91,9 +91,8 @@ exclude-folders = []
 #How often the folders are scanned again in full, in minutes.
 rescan-minutes = 30
 
-[opensearch]
-#Whether the built-in search engines are offered.
-use-internal = true
-
-#Paths of OpenSearch description files for more search engines.
-search-engines = []
+[search-engines]
+#The search engines for the search action (Ctrl+S), each a name and a web address with {query} where the typed text goes. The first one is the default.
+DuckDuckGo = "https://duckduckgo.com/?q={query}"
+Google = "https://www.google.com/search?q={query}"
+"Google Maps" = "https://www.google.com/maps/search/{query}"

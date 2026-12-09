@@ -62,6 +62,8 @@ pub enum Msg {
     CheckExecutable(Option<Stamp>),
     Verified(Stamp, bool),
     Restart(Stamp),
+    //the shortcut asked to show the window while a new program file was being checked, with the key press time, the file's stamp, and whether it starts
+    ShowUpgraded(u32, Stamp, bool),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -103,6 +105,8 @@ pub struct Launcher {
     preferences: Option<gtk::Window>,
     executable: Option<Executable>,
     checking_executable: bool,
+    //a new program file that failed to start, so it is not tried again
+    broken_executable: Option<Stamp>,
     menu_open: Rc<Cell<bool>>,
     portal: Option<crate::portal::Binding>,
     portal_combos: Vec<Combo>,
@@ -337,6 +341,13 @@ impl Launcher {
         widgets.panel.set_width_request(PANEL_WIDTH + 2 * self.margin());
         self.mark_shadow(widgets);
         self.reshape(widgets);
+    }
+
+    fn upgraded(&self) -> Option<(std::path::PathBuf, Stamp)> {
+        //the program file and its stamp when it changed since this process started, has not failed to start, and restarting would not close the preferences window
+        let executable = self.executable.as_ref()?;
+        let now = upgrade::stamp(&executable.path).filter(|now| *now != executable.started_as && Some(*now) != self.broken_executable)?;
+        self.preferences.as_ref().is_none_or(|window| !window.is_visible()).then(|| (executable.path.clone(), now))
     }
 
     fn show(&mut self, widgets: &Widgets, sender: &ComponentSender<Self>, time: u32) {
@@ -714,6 +725,7 @@ impl Component for Launcher {
             preferences: None,
             executable,
             checking_executable: false,
+            broken_executable: None,
             menu_open,
             portal: None,
             portal_combos: vec![],
@@ -743,7 +755,22 @@ impl Component for Launcher {
                 let _ = time;
                 self.hide(widgets)
             }
-            Msg::Toggle(time) => self.show(widgets, &sender, time),
+            Msg::Toggle(time) => match self.upgraded() {
+                Some((path, stamp)) => {
+                    let verified = sender.input_sender().clone();
+                    std::thread::spawn(move || verified.emit(Msg::ShowUpgraded(time, stamp, upgrade::runs(&path))));
+                }
+                None => self.show(widgets, &sender, time),
+            },
+            Msg::ShowUpgraded(time, stamp, runs) => {
+                if let Some(executable) = self.executable.as_ref().filter(|executable| runs && upgrade::stamp(&executable.path) == Some(stamp)) {
+                    eprintln!("wasilah: cannot restart into the new program file: {}", upgrade::restart(&executable.path, true));
+                }
+                if !runs {
+                    self.broken_executable = Some(stamp);
+                }
+                self.show(widgets, &sender, time);
+            }
             Msg::Hide => self.hide(widgets),
             Msg::Quit => relm4::main_application().quit(),
             Msg::Press(press, typed) => {
@@ -885,6 +912,7 @@ impl Component for Launcher {
                 if runs {
                     sender.input(Msg::Restart(settled));
                 } else {
+                    self.broken_executable = Some(settled);
                     eprintln!("wasilah: the program file changed, but the new one does not start; staying on this one");
                 }
             }
@@ -897,7 +925,7 @@ impl Component for Launcher {
                         let sender = sender.clone();
                         glib::timeout_add_local_once(Duration::from_secs(5), move || sender.input(Msg::Restart(settled)));
                     } else {
-                        eprintln!("wasilah: cannot restart into the new program file: {}", upgrade::restart(&executable.path));
+                        eprintln!("wasilah: cannot restart into the new program file: {}", upgrade::restart(&executable.path, false));
                     }
                 }
             }

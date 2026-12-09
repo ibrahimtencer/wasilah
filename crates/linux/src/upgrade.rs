@@ -27,8 +27,8 @@ pub fn runs(path: &std::path::Path) -> bool {
     path.to_str().and_then(|program| wasilah_desktop::process::output(program, &["--version"], "", &[], Duration::from_secs(5))).is_some_and(|version| version.starts_with("wasilah"))
 }
 
-pub fn restart(path: &std::path::Path) -> std::io::Error {
-    //replaces this process with the new file, started hidden; returns only when that fails
+pub fn restart(path: &std::path::Path, show: bool) -> std::io::Error {
+    //replaces this process with the new file, started shown or hidden; returns only when that fails
     crate::instance::close();
-    std::process::Command::new(path).arg("--no-show").exec()
+    std::process::Command::new(path).arg(if show { "--show" } else { "--no-show" }).exec()
 }

@@ -28,15 +28,14 @@ pub struct Source {
     pub slow: Option<fn(&Query, &World) -> bool>,
 }
 
-pub const SOURCES: [Source; 16] = [
+pub const SOURCES: [Source; 15] = [
     Source { plugin: "applications", find: applications::find, slow: None },
     Source { plugin: "commands", find: commands::find, slow: None },
     Source { plugin: "directories", find: files::directories, slow: None },
     Source { plugin: "file-index", find: files::index, slow: None },
     Source { plugin: "recent-folders", find: files::recent, slow: Some(|_, world| !world.recent_folders.is_empty()) },
     Source { plugin: "open-path", find: web::open_path, slow: None },
-    Source { plugin: "calculator", find: tools::calculator, slow: Some(tools::is_arithmetic) },
-    Source { plugin: "units", find: tools::units, slow: Some(tools::is_conversion) },
+    Source { plugin: "calculator", find: tools::calculator, slow: Some(tools::is_calculation) },
     Source { plugin: "date-time", find: tools::date_time, slow: None },
     Source { plugin: "dice", find: tools::dice, slow: Some(|query, _| wasilah_core::query::dice(query.text)) },
     Source { plugin: "clipboard", find: text::clipboard, slow: None },

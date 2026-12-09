@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone, Utc};
 use wasilah_core::matching::match_name;
-use wasilah_core::calc;
 use wasilah_core::query::{self, Moment};
 
 use super::{Query, plain, rank};
@@ -10,52 +9,23 @@ use crate::item::{Item, Target};
 use crate::process::output;
 use crate::world::World;
 
-fn worded(query: &Query) -> bool {
-    query::forced(query.text).is_some_and(|text| text.contains(char::is_alphabetic))
-}
-
-pub fn is_arithmetic(query: &Query, world: &World) -> bool {
-    //words after an equals sign go to qalc where it can take them, since bc reads unknown names as zero
-    query::arithmetic(query.text).is_some() && !(worded(query) && world.enabled("units"))
-}
-
-pub fn is_conversion(query: &Query, world: &World) -> bool {
-    //words after an equals sign, or a mix of digits and letters that no other calculating source takes
+pub fn is_calculation(query: &Query, _: &World) -> bool {
+    //arithmetic, anything after an equals sign, or a mix of digits and letters that no other source takes, such as 10 km to mi
     let has = |test: fn(char) -> bool| query.text.chars().any(test);
-    worded(query) || query::forced(query.text).is_none() && has(|c| c.is_ascii_digit()) && has(char::is_alphabetic) && !is_arithmetic(query, world) && !query::dice(query.text) && query::location(query.text, "").is_none()
-}
-
-fn tidy(number: &str) -> String {
-    //drops trailing zeros and gives a bare decimal point its zero
-    let trimmed = if number.contains('.') { number.trim_end_matches('0').trim_end_matches('.') } else { number };
-    match trimmed.strip_prefix('-') {
-        Some(rest) if rest.starts_with('.') => format!("-0{rest}"),
-        _ if trimmed.starts_with('.') => format!("0{trimmed}"),
-        _ if trimmed.is_empty() || trimmed == "-" => "0".to_string(),
-        _ => trimmed.to_string(),
-    }
-}
-
-fn with_bc(expression: &str) -> Option<String> {
-    let scale = if expression.contains('%') { 0 } else { 10 };
-    //pi and e are worked out at bc's default scale and cut to ten decimals, so they neither lose digits nor add more than other answers have
-    let printed = output("bc", &["-l"], &format!("pi=4*a(1)\ne=e(1)\nscale=10\npi=pi/1\ne=e/1\nscale={scale}\n{}\n", expression.replace(',', ".")), &[("BC_LINE_LENGTH", "0")], Duration::from_secs(1))?;
-    printed.lines().last().filter(|line| !line.is_empty()).map(|line| tidy(line.trim()))
+    query::arithmetic(query.text).is_some() || has(|c| c.is_ascii_digit()) && has(char::is_alphabetic) && !query::dice(query.text) && query::location(query.text, "").is_none()
 }
 
 pub fn calculator(query: &Query, _: &World) -> Vec<Item> {
-    //bc does the arithmetic where it is installed, as it is on Linux and macOS, and the built-in evaluator elsewhere
-    let answer = query::arithmetic(query.text).and_then(|expression| {
-        let answer = if crate::system::executable_exists("bc") { with_bc(&expression) } else { calc::evaluate(&expression).map(calc::format) };
-        answer.map(|answer| (expression, answer))
-    });
-    answer.into_iter().map(|(expression, answer)| plain("calculator", "calculator".to_string(), answer.clone(), &format!("{} = {answer}", expression.trim()), "accessories-calculator", 2500, Target::Text(answer))).collect()
-}
-
-pub fn units(query: &Query, _: &World) -> Vec<Item> {
-    let text = query::forced(query.text).unwrap_or(query.text).trim();
-    let answer = output("qalc", &["-t", text], "", &[], Duration::from_secs(2)).map(|printed| printed.trim().to_string()).filter(|answer| !answer.is_empty() && answer != text && !answer.contains("error") && !answer.contains("warning") && !answer.contains('\n'));
-    answer.into_iter().map(|answer| plain("units", "units".to_string(), answer.clone(), &format!("{text} = {answer}"), "accessories-calculator", 650, Target::Text(answer))).collect()
+    //qalc answers arithmetic, functions, constants, and unit conversions, with exact integers and at most ten decimals; in plain arithmetic a comma is a decimal point
+    let arithmetic = query::arithmetic(query.text);
+    let typed = arithmetic.clone().unwrap_or_else(|| query.text.to_string());
+    let expression = if typed.contains(char::is_alphabetic) { typed.trim().to_string() } else { typed.trim().replace(',', ".") };
+    let unspaced = |text: &str| text.split_whitespace().collect::<String>();
+    let answer = output("qalc", &["-t", "-s", "unicode off", "-s", "precision 30", "-s", "max decimals 10", &expression], "", &[], Duration::from_secs(2))
+        .map(|printed| printed.trim().to_string())
+        .filter(|answer| !answer.is_empty() && (query::forced(query.text).is_some() || unspaced(answer) != unspaced(&expression)) && !answer.contains("error") && !answer.contains("warning") && !answer.contains('\n'));
+    let rank = if arithmetic.is_some() { 2500 } else { 650 };
+    answer.into_iter().map(|answer| plain("calculator", "calculator".to_string(), answer.clone(), &format!("{expression} = {answer}"), "accessories-calculator", rank, Target::Text(answer))).collect()
 }
 
 pub fn dice(query: &Query, _: &World) -> Vec<Item> {
@@ -110,14 +80,22 @@ pub fn system(query: &Query, world: &World) -> Vec<Item> {
 mod tests {
     use super::*;
 
+    fn answer(text: &str) -> Option<String> {
+        let query = Query { text, options: wasilah_core::matching::Options { fuzzy: false, initials: false }, now: 0 };
+        calculator(&query, &World::default()).first().map(|item| item.title.clone())
+    }
+
     #[test]
-    fn tidying_numbers() {
-        assert_eq!(tidy("2.5000000000"), "2.5");
-        assert_eq!(tidy("4.0000000000"), "4");
-        assert_eq!(tidy(".5000000000"), "0.5");
-        assert_eq!(tidy("-.2500000000"), "-0.25");
-        assert_eq!(tidy("100"), "100");
-        assert_eq!(tidy("0"), "0");
-        assert_eq!(tidy(".0000000000"), "0");
+    fn qalc_answers_exactly_and_plainly() {
+        if !crate::system::executable_exists("qalc") {
+            return;
+        }
+        assert_eq!(answer("2^100").as_deref(), Some("1267650600228229401496703205376"));
+        assert_eq!(answer("1/3").as_deref(), Some("0.3333333333"));
+        assert_eq!(answer("-2^2").as_deref(), Some("-4"));
+        assert_eq!(answer("2,5*2").as_deref(), Some("5"));
+        assert_eq!(answer("=pi+3").as_deref(), Some("6.1415926536"));
+        assert_eq!(answer("=42").as_deref(), Some("42"));
+        assert_eq!(answer("2x"), None);
     }
 }

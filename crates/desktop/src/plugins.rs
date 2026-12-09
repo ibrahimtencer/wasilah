@@ -9,15 +9,14 @@ pub struct Plugin {
     pub settings: &'static [&'static str],
 }
 
-pub const PLUGINS: [Plugin; 16] = [
+pub const PLUGINS: [Plugin; 15] = [
     Plugin { id: "applications", name: "Applications", description: "Starts your installed applications.", icon: "system-run", program: None, settings: &[] },
     Plugin { id: "commands", name: "Commands", description: "Runs any program on your PATH, with arguments.", icon: "utilities-terminal", program: None, settings: &[] },
     Plugin { id: "directories", name: "Directories", description: "Opens your user folders and the folders of recently used files.", icon: "folder", program: None, settings: &["directory.home-only"] },
     Plugin { id: "file-index", name: "File Index", description: "Finds files and folders by name inside the folders you list.", icon: "system-file-manager", program: None, settings: &["file-index.directories", "file-index.max-depth", "file-index.max-entries", "file-index.include-hidden", "file-index.exclude-folders", "file-index.rescan-minutes"] },
     Plugin { id: "recent-folders", name: "Recent Folders Search", description: "Finds files by name in the folders of recently used documents.", icon: "document-open-recent", program: None, settings: &[] },
     Plugin { id: "open-path", name: "Open Path", description: "Opens a file location or web address you type.", icon: "document-open", program: None, settings: &[] },
-    Plugin { id: "calculator", name: "Calculator", description: "Shows the answer to arithmetic as you type.", icon: "accessories-calculator", program: None, settings: &[] },
-    Plugin { id: "units", name: "Unit Converter", description: "Converts units and evaluates functions with qalc.", icon: "accessories-calculator", program: Some("qalc"), settings: &[] },
+    Plugin { id: "calculator", name: "Calculator", description: "Shows the answer to arithmetic, functions, and unit conversions as you type, using qalc.", icon: "accessories-calculator", program: Some("qalc"), settings: &[] },
     Plugin { id: "date-time", name: "Date and Time", description: "Offers the current date and time, and decodes Unix timestamps.", icon: "x-office-calendar", program: None, settings: &[] },
     Plugin { id: "dice", name: "Dice", description: "Rolls dice written in notation such as 3d6+2.", icon: "applications-games", program: Some("rolldice"), settings: &[] },
     Plugin { id: "clipboard", name: "Clipboard History", description: "Remembers the last 50 texts copied during this session.", icon: "edit-paste", program: None, settings: &[] },

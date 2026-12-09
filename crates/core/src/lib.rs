@@ -2,7 +2,6 @@
 #![allow(clippy::single_range_in_vec_init)]
 
 pub mod actions;
-pub mod calc;
 pub mod describe;
 pub mod editing;
 pub mod history;

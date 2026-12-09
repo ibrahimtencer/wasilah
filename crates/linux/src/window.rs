@@ -528,7 +528,7 @@ impl Component for Launcher {
         typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
         let cursor = gtk::Box::builder().valign(gtk::Align::Fill).can_target(false).build();
         cursor.add_css_class("cursor");
-        let line = gtk::Box::builder().hexpand(true).halign(gtk::Align::Start).build();
+        let line = gtk::Box::builder().hexpand(true).halign(gtk::Align::Start).valign(gtk::Align::Center).build();
         line.append(&typed);
         line.append(&cursor);
         let preferences = gtk::Button::builder().label(copy::PREFERENCES).has_frame(false).build();

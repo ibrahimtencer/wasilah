@@ -80,6 +80,9 @@ fn fill_shortcuts(list: &gtk::Box, context: &Rc<Context>, editing: &Editing) {
         });
         list.append(&row);
     });
+    if let Some(window) = list.root().and_downcast::<gtk::Window>() {
+        crate::repaint::soon(&window, &[60]);
+    }
 }
 
 fn general(context: &Rc<Context>, shortcuts: &gtk::Box) -> gtk::ScrolledWindow {
@@ -88,7 +91,7 @@ fn general(context: &Rc<Context>, shortcuts: &gtk::Box) -> gtk::ScrolledWindow {
     page.append(&check("Start Wasilah when you log in", autostart::enabled(&context.paths), move |on| {
         let program = std::env::current_exe().unwrap_or_else(|_| "wasilah".into());
         if let Err(problem) = autostart::set(&starting.paths, on, &program) {
-            system::notify("Startup on login was not changed", &problem.to_string());
+            system::notify("Startup on login was not changed", &wasilah_desktop::files::message(&problem));
         }
     }));
     [("Show the window when Wasilah starts", "show-on-startup"), ("Open this window for Preferences, instead of the settings file", "settings-window"), ("Open the result list as you type", "auto-show-list"), ("Match letters anywhere in a name, in order (fuzzy matching)", "fuzzy-matching"), ("Match the first letters of words (initials)", "initial-matching")].iter().for_each(|(text, key)| page.append(&setting_check(context, text, key)));
@@ -138,6 +141,7 @@ fn configure(parent: &gtk::Window, plugin: &'static Plugin, context: &Rc<Context
     });
     window.add_controller(escape);
     window.present();
+    crate::repaint::soon(&window, &[100, 300]);
 }
 
 fn plugins(window: &gtk::Window, context: &Rc<Context>) -> gtk::ScrolledWindow {
@@ -195,6 +199,8 @@ pub fn open(existing: &mut Option<gtk::Window>, context: Context) {
     let notebook = gtk::Notebook::new();
     notebook.append_page(&general(&context, &shortcuts), Some(&gtk::Label::new(Some("General"))));
     notebook.append_page(&plugins(&window, &context), Some(&gtk::Label::new(Some("Plugins"))));
+    let repainted = window.clone();
+    notebook.connect_switch_page(move |_, _, _| crate::repaint::soon(&repainted, &[60]));
     window.set_child(Some(&notebook));
 
     let sides = Rc::new(Cell::new(Sides::default()));
@@ -243,5 +249,6 @@ pub fn open(existing: &mut Option<gtk::Window>, context: Context) {
     });
     window.add_controller(controller);
     window.present();
+    crate::repaint::soon(&window, &[100, 300]);
     *existing = Some(window);
 }

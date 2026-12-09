@@ -109,7 +109,7 @@ pub fn save_setting(paths: &Paths, key: &str, setting: &settings::Setting) -> Re
     //edits one key of the settings file in place and writes it at once
     let text = settings_text(paths);
     let changed = settings::set(&text, key, setting)?;
-    if changed == text { Ok(()) } else { files::write(&paths.settings(), &changed).map_err(|error| error.to_string()) }
+    if changed == text { Ok(()) } else { files::write(&paths.settings(), &changed).map_err(|error| files::message(&error)) }
 }
 
 pub fn rebind(paths: &Paths, options: &Options, action: &str, old: Option<&keymap::Combo>, new: Option<&keymap::Combo>) -> Result<(), String> {
@@ -118,5 +118,5 @@ pub fn rebind(paths: &Paths, options: &Options, action: &str, old: Option<&keyma
     let (defaults, actions) = (default_key_list(), names());
     let without = old.map_or(text.clone(), |old| keymap::unassign(&text, old, &defaults, &actions, options));
     let changed = new.map_or(without.clone(), |new| keymap::assign(&without, new, action, &defaults, &actions, options));
-    if changed == text { Ok(()) } else { files::write(&paths.keymap(), &changed).map_err(|error| error.to_string()) }
+    if changed == text { Ok(()) } else { files::write(&paths.keymap(), &changed).map_err(|error| files::message(&error)) }
 }

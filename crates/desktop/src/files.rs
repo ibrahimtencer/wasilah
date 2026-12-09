@@ -15,3 +15,20 @@ pub fn write(path: &Path, contents: &str) -> io::Result<()> {
 pub fn read(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
+
+pub fn message(error: &io::Error) -> String {
+    //the system's description of an error without its code, as in Permission denied
+    let text = error.to_string();
+    text.split(" (os error").next().unwrap_or(&text).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_leave_out_error_codes() {
+        assert_eq!(message(&io::Error::from_raw_os_error(13)), "Permission denied");
+        assert_eq!(message(&io::Error::other("the command is empty")), "the command is empty");
+    }
+}

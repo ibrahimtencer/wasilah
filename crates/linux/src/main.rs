@@ -2,6 +2,7 @@ mod instance;
 mod keys;
 mod portal;
 mod preferences;
+mod repaint;
 mod shape;
 mod signals;
 mod window;

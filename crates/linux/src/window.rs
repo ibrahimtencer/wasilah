@@ -766,7 +766,7 @@ impl Component for Launcher {
                 if self.shown {
                     self.reposition(widgets, true);
                     self.reshape(widgets);
-                    widgets.window.queue_draw();
+                    crate::repaint::whole(&widgets.window);
                 }
             }
             Msg::Tick => {
@@ -787,7 +787,7 @@ impl Component for Launcher {
                     let changed = sender.clone();
                     preferences::open(&mut self.preferences, preferences::Context { paths: self.paths.clone(), unavailable: self.session.world.unavailable.to_vec(), changed: Box::new(move || changed.input(Msg::ConfigChanged)) });
                 } else if let Err(problem) = actions::open_file(&self.paths.settings(), None, &self.session.world) {
-                    system::notify("The settings file did not open", &problem.to_string());
+                    system::notify("The settings file did not open", &files::message(&problem));
                 }
             }
             Msg::Restyle => self.restyle(widgets),

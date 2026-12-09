@@ -65,7 +65,7 @@ pub fn choices(item: &Item, world: &World) -> Vec<Choice> {
 fn started(result: std::io::Result<()>, outcome: Outcome) -> Outcome {
     match result {
         Ok(()) => outcome,
-        Err(error) => Outcome { failed: Some(error.to_string()), ..Outcome::default() },
+        Err(error) => Outcome { failed: Some(crate::files::message(&error)), ..Outcome::default() },
     }
 }
 
@@ -109,7 +109,7 @@ fn copy_password(name: String) {
     std::thread::spawn(move || match std::process::Command::new("pass").args(["-c", &name]).stdin(std::process::Stdio::null()).output() {
         Ok(output) if output.status.success() => system::notify("Password copied", &format!("The password for {name} is on the clipboard.")),
         Ok(output) => system::notify("Password not copied", String::from_utf8_lossy(&output.stderr).trim()),
-        Err(error) => system::notify("Password not copied", &error.to_string()),
+        Err(error) => system::notify("Password not copied", &crate::files::message(&error)),
     });
 }
 
@@ -136,7 +136,7 @@ pub fn perform(item: &Item, act: &Act, world: &World) -> Outcome {
         (Target::Text(text), _) => copied(text.clone()),
         (Target::Snippet(path), _) => match std::fs::read_to_string(path) {
             Ok(text) => copied(text),
-            Err(error) => Outcome { failed: Some(error.to_string()), ..Outcome::default() },
+            Err(error) => Outcome { failed: Some(crate::files::message(&error)), ..Outcome::default() },
         },
         (Target::Password(name), _) => {
             copy_password(name.clone());
@@ -155,6 +155,6 @@ pub fn rename(path: &Path, name: &str) -> Result<(), String> {
     } else if target.exists() {
         Err(format!("{} already exists.", name.trim()))
     } else {
-        std::fs::rename(path, target).map_err(|error| error.to_string())
+        std::fs::rename(path, target).map_err(|error| crate::files::message(&error))
     }
 }

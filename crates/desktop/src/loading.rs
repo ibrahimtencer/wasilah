@@ -33,6 +33,17 @@ pub fn default_key_list() -> Vec<(&'static str, &'static str)> {
     default_keys(cfg!(target_os = "macos"), cfg!(windows))
 }
 
+fn platform_keymap_text(mac: bool, windows: bool) -> String {
+    //every action with its default keys on a platform, written as a keymap file
+    let options = Options { mac, ..Options::default() };
+    let (keymap, _) = keymap::load("", &default_keys(mac, windows), &names(), &options);
+    keymap::export(&keymap, &names(), &options)
+}
+
+pub fn default_keymap_text() -> String {
+    platform_keymap_text(cfg!(target_os = "macos"), cfg!(windows))
+}
+
 pub fn read_keymap(paths: &Paths, options: &Options) -> (Keymap, Vec<Warning>) {
     keymap::load(&files::read(&paths.keymap()).unwrap_or_default(), &default_key_list(), &names(), options)
 }
@@ -119,4 +130,26 @@ pub fn rebind(paths: &Paths, options: &Options, action: &str, old: Option<&keyma
     let without = old.map_or(text.clone(), |old| keymap::unassign(&text, old, &defaults, &actions, options));
     let changed = new.map_or(without.clone(), |new| keymap::assign(&without, new, action, &defaults, &actions, options));
     if changed == text { Ok(()) } else { files::write(&paths.keymap(), &changed).map_err(|error| files::message(&error)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_keymap_text_reads_back_as_the_defaults() {
+        let options = Options::default();
+        let (defaults, _) = keymap::load("", &default_key_list(), &names(), &options);
+        let (read, warnings) = keymap::load(&default_keymap_text(), &[], &names(), &Options { defaults: false, ..options });
+        assert!(warnings.is_empty());
+        assert_eq!(read.bindings.len(), defaults.bindings.len());
+        assert!(read.bindings.iter().all(|binding| defaults.bindings.contains(binding)));
+    }
+
+    #[test]
+    fn the_keymap_files_in_the_source_match_the_default_keys() {
+        assert_eq!(include_str!("default_keymap_linux.conf"), platform_keymap_text(false, false));
+        assert_eq!(include_str!("default_keymap_windows.conf"), platform_keymap_text(false, true));
+        assert_eq!(include_str!("default_keymap_macos.conf"), platform_keymap_text(true, false));
+    }
 }

@@ -10,13 +10,18 @@ mod window;
 mod x11;
 
 const HELP: &str = "Usage: wasilah [--show | --no-show]
+       wasilah --default-settings | --default-keymap
 
 Starts the launcher, or shows or hides the window of the one already running.
 
-  --show      show the window on start, whatever show-on-startup says
-  --no-show   start hidden, whatever show-on-startup says
-  --help      print this help
-  --version   print the version";
+  --show              show the window on start, whatever show-on-startup says
+  --no-show           start hidden, whatever show-on-startup says
+  --default-settings  print the default settings file, with its comments
+  --default-keymap    print the default keymap file
+  --help              print this help
+  --version           print the version
+
+To save a default file, redirect it, as in: wasilah --default-keymap > wasilah_keymap.conf";
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -25,6 +30,10 @@ fn main() {
         println!("{HELP}");
     } else if has("--version") {
         println!("wasilah {}", env!("CARGO_PKG_VERSION"));
+    } else if has("--default-settings") {
+        print!("{}", wasilah_desktop::settings::DEFAULT_FILE);
+    } else if has("--default-keymap") {
+        print!("{}", wasilah_desktop::loading::default_keymap_text());
     } else if let Some(unknown) = arguments.iter().find(|argument| !["--show", "--no-show"].contains(&argument.as_str())) {
         eprintln!("wasilah: unknown option {unknown}\n\n{HELP}");
         std::process::exit(2);

@@ -8,7 +8,7 @@ use wasilah_core::keymap::{Combo, format_combo};
 use wasilah_desktop::paths::Paths;
 use wasilah_desktop::plugins::{PLUGINS, Plugin, setting_label};
 use wasilah_desktop::settings::{self, Setting};
-use wasilah_desktop::{autostart, copy, loading, system};
+use wasilah_desktop::{autostart, copy, files, loading, system};
 
 use crate::keys::{self, Sides};
 
@@ -85,6 +85,23 @@ fn fill_shortcuts(list: &gtk::Box, context: &Rc<Context>, editing: &Editing) {
     }
 }
 
+fn export_button(label: &'static str, file: std::path::PathBuf, text: fn() -> String) -> gtk::Button {
+    //asks where to save, suggesting the real file's name, and writes the default text there
+    let button = gtk::Button::builder().label(label).build();
+    button.connect_clicked(move |button| {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let dialog = gtk::FileDialog::builder().title(label.trim_end_matches('…')).initial_name(name.as_ref()).modal(true).build();
+        dialog.save(button.root().and_downcast::<gtk::Window>().as_ref(), gtk::gio::Cancellable::NONE, move |chosen| {
+            if let Some(path) = chosen.ok().and_then(|chosen| chosen.path())
+                && let Err(problem) = files::write(&path, &text())
+            {
+                system::notify(copy::EXPORT_NOT_SAVED, &files::message(&problem));
+            }
+        });
+    });
+    button
+}
+
 fn general(context: &Rc<Context>, shortcuts: &gtk::Box) -> gtk::ScrolledWindow {
     let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(16).margin_bottom(16).margin_start(16).margin_end(16).build();
     let starting = context.clone();
@@ -98,6 +115,12 @@ fn general(context: &Rc<Context>, shortcuts: &gtk::Box) -> gtk::ScrolledWindow {
     page.append(&heading(copy::SHORTCUTS));
     page.append(&gtk::Label::builder().label(copy::SHORTCUTS_HELP).xalign(0.0).wrap(true).build());
     page.append(shortcuts);
+    page.append(&heading(copy::DEFAULTS));
+    page.append(&gtk::Label::builder().label(copy::DEFAULTS_HELP).xalign(0.0).wrap(true).build());
+    let exports = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    exports.append(&export_button(copy::EXPORT_SETTINGS, context.paths.settings(), || settings::DEFAULT_FILE.to_string()));
+    exports.append(&export_button(copy::EXPORT_KEYMAP, context.paths.keymap(), loading::default_keymap_text));
+    page.append(&exports);
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build()
 }
 

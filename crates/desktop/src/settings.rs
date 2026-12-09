@@ -15,6 +15,8 @@ pub struct FileIndex {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub terminal: String,
+    pub shell: String,
+    pub shell_interactive: bool,
     pub position_anchor: String,
     pub position_x: String,
     pub position_y: String,
@@ -55,6 +57,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     let list = |key: &str| item(key, Item::is_array).as_array().map(|array| array.iter().filter_map(|entry| entry.as_str().map(String::from)).collect::<Vec<_>>()).unwrap_or_default();
     Ok(Settings {
         terminal: text("terminal"),
+        shell: text("shell"),
+        shell_interactive: flag("shell-interactive"),
         position_anchor: text("position-anchor"),
         position_x: text("position-x"),
         position_y: text("position-y"),

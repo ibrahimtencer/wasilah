@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::apps::{AppEntry, expand_exec};
+use crate::apps::{AppEntry, expand_exec, split_command};
 use crate::item::{Item, Target};
 use crate::sources::commands::refused;
 use crate::system;
@@ -97,12 +97,25 @@ pub fn open_file(path: &Path, with: Option<&str>, world: &World) -> std::io::Res
     }
 }
 
+fn shell(setting: &str, interactive: bool, login: Option<String>, line: &str) -> Vec<String> {
+    //the configured shell, else the login shell, else the platform's default; -i applies only to the first two
+    let configured = split_command(setting);
+    let chosen = if configured.is_empty() { login.filter(|login| !login.is_empty()).map(|login| vec![login]).unwrap_or_default() } else { configured };
+    if chosen.is_empty() {
+        system::shell(line)
+    } else {
+        chosen.into_iter().chain(interactive.then(|| "-i".to_string())).chain(["-c".to_string(), line.to_string()]).collect()
+    }
+}
+
 pub fn run_command(line: &str, terminal: bool, world: &World) -> Outcome {
     //runs a line through the shell, so arguments, quotes, and pipes work as typed
     if refused(line) {
         Outcome { failed: Some("Wasilah does not run rm.".to_string()), ..Outcome::default() }
     } else {
-        started(system::spawn(&if terminal { in_terminal(system::shell(line), world) } else { system::shell(line) }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() })
+        let login = std::env::var("SHELL").ok().filter(|_| cfg!(unix));
+        let arguments = shell(&world.settings.shell, world.settings.shell_interactive, login, line);
+        started(system::spawn(&if terminal { in_terminal(arguments, world) } else { arguments }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() })
     }
 }
 
@@ -158,5 +171,23 @@ pub fn rename(path: &Path, name: &str) -> Result<(), String> {
         Err(format!("{} already exists.", name.trim()))
     } else {
         std::fs::rename(path, target).map_err(|error| crate::files::message(&error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(arguments: &[&str]) -> Vec<String> {
+        arguments.iter().map(|argument| argument.to_string()).collect()
+    }
+
+    #[test]
+    fn the_setting_beats_the_login_shell_which_beats_the_default() {
+        let login = || Some("/bin/zsh".to_string());
+        assert_eq!(shell("fish --private", false, login(), "ls | wc"), words(&["fish", "--private", "-c", "ls | wc"]));
+        assert_eq!(shell("", true, login(), "ll"), words(&["/bin/zsh", "-i", "-c", "ll"]));
+        assert_eq!(shell("", true, Some(String::new()), "ls"), system::shell("ls"));
+        assert_eq!(shell("", false, None, "ls"), system::shell("ls"));
     }
 }

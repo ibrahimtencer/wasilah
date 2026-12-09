@@ -4,6 +4,12 @@
 #The command that programs needing a terminal are added to, such as "alacritty -e". Empty means the system's choice.
 terminal = ""
 
+#The shell that typed commands run in, such as "bash" or "fish"; Wasilah adds -c and the command. Empty means your login shell ($SHELL), or the system's shell when that is unset.
+shell = ""
+
+#Whether that shell starts as an interactive shell (-i), so it reads your shell startup file (such as ~/.zshrc) and its aliases and functions work. This makes each command slower to start.
+shell-interactive = false
+
 #The point on the monitor that the window's position is measured from: "" (the top left corner), "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right", or "center".
 position-anchor = ""
 

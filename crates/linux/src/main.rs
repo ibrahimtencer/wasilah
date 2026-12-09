@@ -47,7 +47,7 @@ fn main() {
     } else if let Some(unknown) = arguments.iter().find(|argument| !["--show", "--no-show"].contains(&argument.as_str())) {
         eprintln!("wasilah: unknown option {unknown}\n\n{HELP}");
         std::process::exit(2);
-    } else if !instance::send("toggle") {
+    } else if instance::inherit() || !instance::send("toggle") {
         //a startup notification id inherited from a terminal would steer the window to that terminal's workspace
         signals::block();
         unsafe {

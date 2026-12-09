@@ -1,5 +1,4 @@
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -29,6 +28,5 @@ pub fn runs(path: &std::path::Path) -> bool {
 
 pub fn restart(path: &std::path::Path, show: bool) -> std::io::Error {
     //replaces this process with the new file, started shown or hidden; returns only when that fails
-    crate::instance::close();
-    std::process::Command::new(path).arg(if show { "--show" } else { "--no-show" }).exec()
+    crate::instance::exec_handing_down(std::process::Command::new(path).arg(if show { "--show" } else { "--no-show" }))
 }

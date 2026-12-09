@@ -28,7 +28,7 @@ pub fn clipboard(query: &Query, world: &World) -> Vec<Item> {
 
 pub fn snippets(query: &Query, world: &World) -> Vec<Item> {
     //matches a snippet by its name, or else by its contents
-    let files = std::fs::read_dir(world.paths.snippets()).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|extension| extension == "txt"));
+    let files = std::fs::read_dir(world.paths.snippets()).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.extension().map_or(true, |extension| extension == "txt") && path.is_file() && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')));
     let found = files.filter_map(|path| {
         let name = path.file_stem()?.to_string_lossy().into_owned();
         let id = format!("snippet:{name}");

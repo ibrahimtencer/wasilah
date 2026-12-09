@@ -2,6 +2,7 @@ mod instance;
 mod keys;
 mod portal;
 mod preferences;
+mod renderer;
 mod repaint;
 mod shape;
 mod signals;
@@ -33,10 +34,8 @@ fn main() {
         unsafe {
             std::env::remove_var("DESKTOP_STARTUP_ID");
             std::env::remove_var("XDG_ACTIVATION_TOKEN");
-            if std::env::var_os("GSK_RENDERER").is_none() {
-                std::env::set_var("GSK_RENDERER", "cairo");
-            }
         }
+        renderer::choose();
         let show = if has("--show") { Some(true) } else if has("--no-show") { Some(false) } else { None };
         let application = gtk::Application::new(Some("com.wasilah.Wasilah"), gtk::gio::ApplicationFlags::NON_UNIQUE);
         relm4::RelmApp::from_app(application).with_args(vec![]).visible_on_activate(false).run::<window::Launcher>(show);

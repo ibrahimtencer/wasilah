@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod calc;
 pub mod describe;
+pub mod editing;
 pub mod history;
 pub mod keymap;
 pub mod matching;

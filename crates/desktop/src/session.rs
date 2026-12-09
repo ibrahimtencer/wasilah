@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use wasilah_core::editing;
 use wasilah_core::history::{self, Browse};
 
 use crate::actions::{self, Choice, Outcome};
@@ -27,6 +28,8 @@ pub type Deliver = Arc<dyn Fn(u64, Vec<Item>) + Send + Sync>;
 pub struct Session {
     pub world: World,
     pub query: String,
+    //the cursor's place in the query, in characters
+    pub cursor: usize,
     pub results: Vec<Item>,
     pub selected: usize,
     //the first row the list shows
@@ -61,6 +64,8 @@ pub struct Row {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     pub typed: String,
+    //the cursor's place in the typed text, in characters
+    pub cursor: usize,
     //shown dimmed in place of the typed text
     pub placeholder: String,
     //the focused match, shown while the list is closed
@@ -77,7 +82,7 @@ pub fn unix_now() -> i64 {
 
 impl Session {
     pub fn new(world: World, deliver: Deliver) -> Session {
-        Session { world, query: String::new(), results: vec![], selected: 0, top: 0, list_open: false, choices: vec![], choice: 0, pending: 0, generation: 0, waiting: None, browse: Browse::default(), renaming: None, deliver, clock: unix_now }
+        Session { world, query: String::new(), cursor: 0, results: vec![], selected: 0, top: 0, list_open: false, choices: vec![], choice: 0, pending: 0, generation: 0, waiting: None, browse: Browse::default(), renaming: None, deliver, clock: unix_now }
     }
 
     fn page(&self) -> usize {
@@ -149,15 +154,24 @@ impl Session {
     }
 
     pub fn set_query(&mut self, query: String) -> Vec<Effect> {
+        self.cursor = query.chars().count();
         self.query = query;
         self.searched()
     }
 
-    pub fn type_text(&mut self, text: &str) -> Vec<Effect> {
-        //appends typed or pasted text, without line breaks
+    fn edit(&mut self, start: usize, end: usize, added: &str) -> Vec<Effect> {
+        //replaces the characters between two places with text and puts the cursor after it
         self.browse = Browse::default();
+        let chars: Vec<char> = self.query.chars().collect();
+        self.query = format!("{}{added}{}", chars[..start].iter().collect::<String>(), chars[end..].iter().collect::<String>());
+        self.cursor = start + added.chars().count();
+        self.searched()
+    }
+
+    pub fn type_text(&mut self, text: &str) -> Vec<Effect> {
+        //inserts typed or pasted text at the cursor, without line breaks
         let added: String = text.chars().filter(|c| !c.is_control()).collect();
-        self.set_query(format!("{}{added}", self.query))
+        self.edit(self.cursor, self.cursor, &added)
     }
 
     pub fn reset(&mut self) {
@@ -262,10 +276,27 @@ impl Session {
                 });
                 vec![]
             }
-            "delete-char" | "delete-word" => {
-                self.browse = Browse::default();
-                let kept = if action == "delete-char" { self.query.chars().count().saturating_sub(1) } else { self.query.trim_end().rfind(char::is_whitespace).map_or(0, |at| self.query[..=at].chars().count()) };
-                self.set_query(self.query.chars().take(kept).collect())
+            "cursor-left" | "cursor-right" | "cursor-word-left" | "cursor-word-right" | "cursor-start" | "cursor-end" => {
+                let chars: Vec<char> = self.query.chars().collect();
+                self.cursor = match action {
+                    "cursor-left" => self.cursor.saturating_sub(1),
+                    "cursor-right" => (self.cursor + 1).min(chars.len()),
+                    "cursor-word-left" => editing::word_before(&chars, self.cursor),
+                    "cursor-word-right" => editing::word_after(&chars, self.cursor),
+                    "cursor-start" => 0,
+                    _ => chars.len(),
+                };
+                vec![]
+            }
+            "delete-char" | "delete-next-char" | "delete-word" | "delete-next-word" => {
+                let chars: Vec<char> = self.query.chars().collect();
+                let (start, end) = match action {
+                    "delete-char" => (self.cursor.saturating_sub(1), self.cursor),
+                    "delete-next-char" => (self.cursor, (self.cursor + 1).min(chars.len())),
+                    "delete-word" => (editing::word_before(&chars, self.cursor), self.cursor),
+                    _ => (self.cursor, editing::word_after(&chars, self.cursor)),
+                };
+                if start == end { vec![] } else { self.edit(start, end, "") }
             }
             "clear" if self.query.is_empty() && self.renaming.is_none() => vec![Effect::Hide],
             "clear" => {
@@ -292,6 +323,7 @@ impl Session {
         let searching = self.pending > 0;
         View {
             typed: self.query.clone(),
+            cursor: self.cursor,
             placeholder: match &self.renaming {
                 Some(path) => format!("New name for {}", file_name(path)),
                 None => "Type to search".to_string(),
@@ -386,6 +418,28 @@ mod tests {
         session.run("history-next");
         session.run("history-next");
         assert_eq!(session.query, "tool ");
+    }
+
+    #[test]
+    fn editing_happens_at_the_cursor() {
+        let mut session = session(Settings::default(), "cursor");
+        session.type_text("tool one two");
+        ["cursor-word-left", "cursor-left"].iter().for_each(|action| {
+            session.run(action);
+        });
+        session.type_text("s");
+        assert_eq!((session.query.as_str(), session.cursor), ("tool ones two", 9));
+        session.run("delete-next-word");
+        assert_eq!(session.query, "tool ones");
+        session.run("cursor-start");
+        session.run("delete-next-char");
+        session.run("cursor-word-right");
+        session.run("delete-char");
+        assert_eq!((session.query.as_str(), session.cursor), ("oo ones", 2));
+        session.run("cursor-end");
+        session.run("cursor-right");
+        session.run("delete-word");
+        assert_eq!((session.query.as_str(), session.view().cursor), ("oo ", 3));
     }
 
     #[test]

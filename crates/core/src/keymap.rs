@@ -265,13 +265,13 @@ pub struct Keymap {
 
 impl Keymap {
     pub fn action(&self, press: &KeyPress) -> Option<&str> {
-        //a physical key beats a character, then a sided modifier beats a plain one
+        //a physical key beats a character, then a sided modifier beats a plain one, then the key the press names first wins
         self.bindings
             .iter()
             .filter(|(combo, _)| fits(combo, press))
             .max_by_key(|(combo, _)| {
                 let sided = [combo.mods.ctrl, combo.mods.alt, combo.mods.shift, combo.mods.meta].iter().filter(|side| !matches!(side, Side::Off | Side::Any)).count();
-                (matches!(combo.key, Key::Physical(_)), sided)
+                (matches!(combo.key, Key::Physical(_)), sided, std::cmp::Reverse(press.keys.iter().position(|(key, _)| *key == combo.key)))
             })
             .map(|(_, action)| action.as_str())
     }

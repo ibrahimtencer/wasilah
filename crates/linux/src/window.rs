@@ -112,8 +112,8 @@ pub struct Widgets {
     window: gtk::Window,
     wrapper: gtk::Box,
     panel: gtk::Box,
-    line: gtk::Box,
     typed: gtk::Label,
+    rest: gtk::Label,
     cursor: gtk::Box,
     field: gtk::Box,
     field_icon: gtk::Image,
@@ -222,10 +222,11 @@ impl Launcher {
     fn render(&self, widgets: &Widgets) {
         let view = self.session.view();
         let empty = view.typed.is_empty();
-        widgets.typed.set_text(if empty { &view.placeholder } else { &view.typed });
-        if empty { widgets.typed.add_css_class("placeholder") } else { widgets.typed.remove_css_class("placeholder") };
-        //the cursor sits before the placeholder and after typed text
-        widgets.line.reorder_child_after(&widgets.cursor, (!empty).then_some(&widgets.typed));
+        //the cursor sits between the typed text on either side of it, or before the placeholder
+        let split = view.typed.char_indices().nth(view.cursor).map_or(view.typed.len(), |(at, _)| at);
+        widgets.typed.set_text(&view.typed[..split]);
+        widgets.rest.set_text(if empty { &view.placeholder } else { &view.typed[split..] });
+        if empty { widgets.rest.add_css_class("placeholder") } else { widgets.rest.remove_css_class("placeholder") };
         let compact = view.rows.is_none() && !(self.settings().auto_show_list && empty);
         widgets.field.set_visible(compact);
         widgets.description.set_visible(compact && self.settings().extended_info);
@@ -526,11 +527,14 @@ impl Component for Launcher {
         panel.add_css_class("panel");
         let typed = label("typed");
         typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+        let rest = label("typed");
+        rest.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let cursor = gtk::Box::builder().valign(gtk::Align::Fill).can_target(false).build();
         cursor.add_css_class("cursor");
         let line = gtk::Box::builder().hexpand(true).halign(gtk::Align::Start).valign(gtk::Align::Center).build();
         line.append(&typed);
         line.append(&cursor);
+        line.append(&rest);
         let preferences = gtk::Button::builder().label(copy::PREFERENCES).has_frame(false).build();
         let popover = gtk::Popover::builder().child(&preferences).has_arrow(false).build();
         let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text(copy::MENU).popover(&popover).build();
@@ -721,7 +725,7 @@ impl Component for Launcher {
             session,
             paths,
         };
-        let widgets = Widgets { window: root.clone(), wrapper, panel, line, typed, cursor, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
+        let widgets = Widgets { window: root.clone(), wrapper, panel, typed, rest, cursor, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
         model.load_keymap();
         model.schedule_rescan(&sender);
         if !layer {

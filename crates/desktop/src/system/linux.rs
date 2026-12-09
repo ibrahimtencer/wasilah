@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use gio::prelude::*;
 use gio_unix::DesktopAppInfo;
 
+use super::SystemAction;
 use crate::apps::{AppAction, AppEntry, command_name, expand_exec, split_command};
 
 fn entry(app: &DesktopAppInfo) -> AppEntry {
@@ -113,12 +114,6 @@ pub fn notify(summary: &str, body: &str) {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SystemAction {
-    pub id: &'static str,
-    pub command: Vec<String>,
-}
-
 pub fn system_actions() -> Vec<SystemAction> {
     //the session and power actions the system allows without asking for a password
     let allowed = |method: &str| {
@@ -169,11 +164,16 @@ pub fn spawn(arguments: &[String], directory: Option<&Path>) -> io::Result<()> {
     Ok(())
 }
 
-pub fn terminal_prefix(setting: &str) -> Vec<String> {
-    //the configured terminal command, or the first known terminal found on PATH
+pub fn in_terminal(setting: &str, arguments: Vec<String>) -> Vec<String> {
+    //the arguments after the configured terminal command, or after the first known terminal found on PATH
     let known = ["xdg-terminal-exec", "kgx --", "gnome-terminal --", "mate-terminal -x", "xfce4-terminal -x", "tilix -e", "konsole -e", "foot", "alacritty -e", "kitty", "wezterm start --", "urxvt -e", "xterm -e"];
     let configured = split_command(setting);
-    if configured.is_empty() { known.iter().map(|command| split_command(command)).find(|command| executable_exists(&command[0])).unwrap_or_else(|| split_command("xterm -e")) } else { configured }
+    let prefix = if configured.is_empty() { known.iter().map(|command| split_command(command)).find(|command| executable_exists(&command[0])).unwrap_or_else(|| split_command("xterm -e")) } else { configured };
+    prefix.into_iter().chain(arguments).collect()
+}
+
+pub fn shell(line: &str) -> Vec<String> {
+    vec!["sh".to_string(), "-c".to_string(), line.to_string()]
 }
 
 pub fn url_command(url: &str) -> Vec<String> {
@@ -196,4 +196,8 @@ pub fn url_command(url: &str) -> Vec<String> {
 
 pub fn uri(path: &Path) -> String {
     gio::File::for_path(path).uri().into()
+}
+
+pub fn set_notifier(_: impl Fn(&str, &str) + Send + Sync + 'static) {
+    //Linux notifications go over D-Bus, so there is nothing to register
 }

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone, Utc};
 use wasilah_core::matching::match_name;
+use wasilah_core::calc;
 use wasilah_core::query::{self, Moment};
 
 use super::{Query, plain, rank};
@@ -30,11 +31,17 @@ fn tidy(number: &str) -> String {
     }
 }
 
+fn with_bc(expression: &str) -> Option<String> {
+    let scale = if expression.contains('%') { 0 } else { 10 };
+    let printed = output("bc", &["-l"], &format!("scale={scale}\n{}\n", expression.replace(',', ".")), &[("BC_LINE_LENGTH", "0")], Duration::from_secs(1))?;
+    printed.lines().last().filter(|line| !line.is_empty()).map(|line| tidy(line.trim()))
+}
+
 pub fn calculator(query: &Query, _: &World) -> Vec<Item> {
+    //bc does the arithmetic where it is installed, as it is on Linux and macOS, and the built-in evaluator elsewhere
     let answer = query::arithmetic(query.text).and_then(|expression| {
-        let scale = if expression.contains('%') { 0 } else { 10 };
-        let printed = output("bc", &["-l"], &format!("scale={scale}\n{}\n", expression.replace(',', ".")), &[("BC_LINE_LENGTH", "0")], Duration::from_secs(1))?;
-        printed.lines().last().filter(|line| !line.is_empty()).map(|line| (expression, tidy(line.trim())))
+        let answer = if crate::system::executable_exists("bc") { with_bc(&expression) } else { calc::evaluate(&expression).map(calc::format) };
+        answer.map(|answer| (expression, answer))
     });
     answer.into_iter().map(|(expression, answer)| plain("calculator", "calculator".to_string(), answer.clone(), &format!("{} = {answer}", expression.trim()), "accessories-calculator", 2500, Target::Text(answer))).collect()
 }

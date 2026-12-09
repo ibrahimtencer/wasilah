@@ -38,11 +38,26 @@ fn chrome(node: &serde_json::Value) -> Vec<Bookmark> {
     own.into_iter().chain(node.get("children").and_then(|children| children.as_array()).into_iter().flatten().flat_map(chrome)).collect()
 }
 
+fn browser_folders(home: &Path, config: &Path) -> (PathBuf, Vec<PathBuf>) {
+    //where Firefox keeps its profiles, and where each Chrome-family browser keeps its user data
+    let chrome = ["google-chrome", "chromium", "BraveSoftware/Brave-Browser", "vivaldi", "microsoft-edge"];
+    if cfg!(target_os = "macos") {
+        let support = home.join("Library/Application Support");
+        (support.join("Firefox/Profiles"), ["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Vivaldi", "Microsoft Edge"].iter().map(|folder| support.join(folder)).collect())
+    } else if cfg!(windows) {
+        let roaming = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Roaming"));
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData/Local"));
+        (roaming.join("Mozilla/Firefox/Profiles"), ["Google/Chrome/User Data", "Chromium/User Data", "BraveSoftware/Brave-Browser/User Data", "Vivaldi/User Data", "Microsoft/Edge/User Data"].iter().map(|folder| local.join(folder)).collect())
+    } else {
+        (home.join(".mozilla/firefox"), chrome.iter().map(|folder| config.join(folder)).collect())
+    }
+}
+
 pub fn load(home: &Path, config: &Path) -> Vec<Bookmark> {
     //every bookmark in the Firefox and Chrome-family profiles, with a missing title replaced by the address
-    let from_firefox = subfolders(&home.join(".mozilla/firefox")).into_iter().map(|profile| profile.join("places.sqlite")).filter(|database| database.exists()).flat_map(|database| firefox(&database));
-    let browsers = ["google-chrome", "chromium", "BraveSoftware/Brave-Browser", "vivaldi", "microsoft-edge"];
-    let from_chrome = browsers.iter().flat_map(|browser| subfolders(&config.join(browser))).map(|profile| profile.join("Bookmarks")).filter_map(|file| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(file).ok()?).ok()).flat_map(|document| document.get("roots").and_then(|roots| roots.as_object()).into_iter().flat_map(|roots| roots.values()).flat_map(chrome).collect::<Vec<_>>());
+    let (firefox_profiles, chrome_folders) = browser_folders(home, config);
+    let from_firefox = subfolders(&firefox_profiles).into_iter().map(|profile| profile.join("places.sqlite")).filter(|database| database.exists()).flat_map(|database| firefox(&database));
+    let from_chrome = chrome_folders.iter().flat_map(|browser| subfolders(browser)).map(|profile| profile.join("Bookmarks")).filter_map(|file| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(file).ok()?).ok()).flat_map(|document| document.get("roots").and_then(|roots| roots.as_object()).into_iter().flat_map(|roots| roots.values()).flat_map(chrome).collect::<Vec<_>>());
     let mut all: Vec<Bookmark> = from_firefox.chain(from_chrome).map(|bookmark| if bookmark.title.is_empty() { Bookmark { title: bookmark.url.clone(), ..bookmark } } else { bookmark }).collect();
     all.sort_by(|a, b| a.url.cmp(&b.url));
     all.dedup_by(|a, b| a.url == b.url);

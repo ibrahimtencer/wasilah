@@ -70,7 +70,7 @@ fn started(result: std::io::Result<()>, outcome: Outcome) -> Outcome {
 }
 
 fn in_terminal(arguments: Vec<String>, world: &World) -> Vec<String> {
-    system::terminal_prefix(&world.settings.terminal).into_iter().chain(arguments).collect()
+    system::in_terminal(&world.settings.terminal, arguments)
 }
 
 fn launch(app: &AppEntry, exec: &str, targets: &[String], world: &World) -> std::io::Result<()> {
@@ -78,6 +78,12 @@ fn launch(app: &AppEntry, exec: &str, targets: &[String], world: &World) -> std:
     system::spawn(&if app.terminal { in_terminal(arguments, world) } else { arguments }, app.directory.as_deref())
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn open_file(path: &Path, _: Option<&str>, _: &World) -> std::io::Result<()> {
+    system::spawn(&system::open_command(path), None)
+}
+
+#[cfg(target_os = "linux")]
 pub fn open_file(path: &Path, with: Option<&str>, world: &World) -> std::io::Result<()> {
     //opens with the given application or the default one for the file's type, as a URI when the application takes URIs
     let id = with.map(String::from).or_else(|| system::handlers(path).into_iter().next().map(|(id, _)| id));
@@ -91,16 +97,12 @@ pub fn open_file(path: &Path, with: Option<&str>, world: &World) -> std::io::Res
     }
 }
 
-fn shell(line: &str) -> Vec<String> {
-    vec!["sh".to_string(), "-c".to_string(), line.to_string()]
-}
-
 pub fn run_command(line: &str, terminal: bool, world: &World) -> Outcome {
     //runs a line through the shell, so arguments, quotes, and pipes work as typed
     if refused(line) {
         Outcome { failed: Some("Wasilah does not run rm.".to_string()), ..Outcome::default() }
     } else {
-        started(system::spawn(&if terminal { in_terminal(shell(line), world) } else { shell(line) }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() })
+        started(system::spawn(&if terminal { in_terminal(system::shell(line), world) } else { system::shell(line) }, Some(&world.paths.home)), Outcome { command: Some(line.to_string()), ..Outcome::default() })
     }
 }
 

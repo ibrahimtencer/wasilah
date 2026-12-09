@@ -1,0 +1,20 @@
+[package]
+name = "wasilah-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+name = "wasilah_bridge"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+wasilah-core = { path = "../core" }
+wasilah-desktop = { path = "../desktop" }
+#must match the uniffi version uniffi-bindgen-cs v0.12.1 was built for
+uniffi = { version = "=0.32.2", features = ["cli"] }
+notify = "9"

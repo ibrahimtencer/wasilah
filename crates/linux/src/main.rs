@@ -10,7 +10,7 @@ mod window;
 mod x11;
 
 const HELP: &str = "Usage: wasilah [--show | --no-show]
-       wasilah --default-settings | --default-keymap
+       wasilah --default-settings | --default-keymap | --check-keymap
 
 Starts the launcher, or shows or hides the window of the one already running.
 
@@ -18,6 +18,7 @@ Starts the launcher, or shows or hides the window of the one already running.
   --no-show           start hidden, whatever show-on-startup says
   --default-settings  print the default settings file, with its comments
   --default-keymap    print the default keymap file
+  --check-keymap      print the problems in the keymap file, or say there are none
   --help              print this help
   --version           print the version
 
@@ -34,6 +35,14 @@ fn main() {
         print!("{}", wasilah_desktop::settings::DEFAULT_FILE);
     } else if has("--default-keymap") {
         print!("{}", wasilah_desktop::loading::default_keymap_text());
+    } else if has("--check-keymap") {
+        match wasilah_desktop::loading::check_keymap(&wasilah_desktop::paths::paths(), keys::platform_name) {
+            Ok(message) => println!("{message}"),
+            Err(problems) => {
+                eprintln!("{problems}");
+                std::process::exit(1);
+            }
+        }
     } else if let Some(unknown) = arguments.iter().find(|argument| !["--show", "--no-show"].contains(&argument.as_str())) {
         eprintln!("wasilah: unknown option {unknown}\n\n{HELP}");
         std::process::exit(2);

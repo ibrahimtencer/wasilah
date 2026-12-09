@@ -48,6 +48,22 @@ pub fn read_keymap(paths: &Paths, options: &Options) -> (Keymap, Vec<Warning>) {
     keymap::load(&files::read(&paths.keymap()).unwrap_or_default(), &default_key_list(), &names(), options)
 }
 
+pub fn check_keymap(paths: &Paths, platform_name: fn(&str) -> Option<Key>) -> Result<String, String> {
+    //reads the keymap file with the keymap settings, without writing any file, and describes what it finds
+    let path = paths.keymap();
+    let settings = files::read(&paths.settings()).map_or(Ok(Settings::default()), |text| settings::parse(&text));
+    let settings_problem = settings.as_ref().err().map(|problem| format!("{}: {problem}; checking with the default keymap settings\n", paths.settings().display())).unwrap_or_default();
+    let options = keymap_options(&settings.unwrap_or_default(), platform_name);
+    match std::fs::read_to_string(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(format!("{settings_problem}{}: no such file; the default shortcuts apply", path.display())),
+        Err(error) => Err(format!("{settings_problem}{}: {}", path.display(), files::message(&error))),
+        Ok(text) => match keymap::load(&text, &default_key_list(), &names(), &options).1 {
+            warnings if warnings.is_empty() => Ok(format!("{settings_problem}{}: no problems", path.display())),
+            warnings => Err(format!("{settings_problem}{}:\n{}", path.display(), warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"))),
+        },
+    }
+}
+
 //a piece of the world that is loaded off the main thread
 #[derive(Debug)]
 pub enum Part {
@@ -144,6 +160,21 @@ mod tests {
         assert!(warnings.is_empty());
         assert_eq!(read.bindings.len(), defaults.bindings.len());
         assert!(read.bindings.iter().all(|binding| defaults.bindings.contains(binding)));
+    }
+
+    #[test]
+    fn checking_the_keymap_reports_a_missing_file_bad_lines_and_a_clean_file() {
+        let folder = std::env::temp_dir().join(format!("wasilah-check-keymap-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let paths = Paths { config: folder.clone(), ..Paths::default() };
+        let check = || check_keymap(&paths, |_| None);
+        assert!(check().is_ok_and(|message| message.contains("no such file")));
+        std::fs::write(paths.keymap(), "ctrl-t = fly\n").unwrap();
+        assert!(check().is_err_and(|message| message.contains("Line 1")));
+        std::fs::write(paths.keymap(), "ctrl-t = execute\n").unwrap();
+        assert!(check().is_ok());
+        assert!(!paths.settings().exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

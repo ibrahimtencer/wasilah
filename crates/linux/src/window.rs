@@ -159,6 +159,15 @@ fn label(class: &str) -> gtk::Label {
     label
 }
 
+fn filling_label(class: &str, ellipsize: gtk::pango::EllipsizeMode) -> gtk::Label {
+    //a label as wide as its space whose text never widens the panel, since GTK sizes the panel by its labels' full text
+    let label = label(class);
+    label.set_ellipsize(ellipsize);
+    label.set_max_width_chars(1);
+    label.set_hexpand(true);
+    label
+}
+
 fn row_widget(row: &Row) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     line.add_css_class("row");
@@ -168,14 +177,12 @@ fn row_widget(row: &Row) -> gtk::Box {
     let icon = gtk::Image::builder().pixel_size(32).build();
     set_icon(&icon, &row.icon);
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Center).build();
-    let title = label("title");
+    let title = filling_label("title", gtk::pango::EllipsizeMode::End);
     title.set_markup(&markup(&row.title, &row.ranges));
-    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     texts.append(&title);
     if !row.detail.is_empty() {
-        let detail = label("detail");
+        let detail = filling_label("detail", gtk::pango::EllipsizeMode::Middle);
         detail.set_text(&row.detail);
-        detail.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         texts.append(&detail);
     }
     let action = label("action");
@@ -557,9 +564,7 @@ impl Component for Launcher {
         let field = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         field.append(&field_icon);
         field.append(&field_scroll);
-        let detail = label("detail");
-        detail.set_hexpand(true);
-        detail.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        let detail = filling_label("detail", gtk::pango::EllipsizeMode::Middle);
         let action = label("action");
         let description = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         description.append(&detail);
@@ -576,8 +581,8 @@ impl Component for Launcher {
             }
         });
         list.add_controller(click);
-        let status = label("status");
-        let footer = label("footer");
+        let status = filling_label("status", gtk::pango::EllipsizeMode::End);
+        let footer = filling_label("footer", gtk::pango::EllipsizeMode::End);
         [top.upcast_ref::<gtk::Widget>(), field.upcast_ref(), description.upcast_ref(), list.upcast_ref(), status.upcast_ref(), footer.upcast_ref()].iter().for_each(|child| panel.append(*child));
         let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
         if layer {

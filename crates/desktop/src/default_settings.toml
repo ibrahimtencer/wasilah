@@ -29,6 +29,9 @@ show-on-startup = true
 #Whether a long title scrolls sideways.
 animation = false
 
+#Whether the cursor in the text field blinks.
+cursor-blink = false
+
 #Whether each result has a second line with details.
 extended-info = true
 

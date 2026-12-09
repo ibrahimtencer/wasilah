@@ -33,6 +33,12 @@ window.wasilah {
   font-weight: 600;
 }
 
+.wasilah .cursor {
+  background-color: @theme_fg_color;
+  min-width: 1px;
+  margin: 2px 1px;
+}
+
 .wasilah .field-title {
   font-size: 20pt;
 }

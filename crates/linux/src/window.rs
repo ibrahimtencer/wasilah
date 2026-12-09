@@ -92,6 +92,7 @@ pub struct Launcher {
     scroll: Cell<f64>,
     drawn_rows: RefCell<Option<Vec<Row>>>,
     ticking: Option<glib::SourceId>,
+    blinking: Option<glib::SourceId>,
     rescan: Option<glib::SourceId>,
     theme: (Option<glib::GString>, bool),
     _watchers: Vec<notify::RecommendedWatcher>,
@@ -111,7 +112,9 @@ pub struct Widgets {
     window: gtk::Window,
     wrapper: gtk::Box,
     panel: gtk::Box,
+    line: gtk::Box,
     typed: gtk::Label,
+    cursor: gtk::Box,
     field: gtk::Box,
     field_icon: gtk::Image,
     field_scroll: gtk::ScrolledWindow,
@@ -221,6 +224,8 @@ impl Launcher {
         let empty = view.typed.is_empty();
         widgets.typed.set_text(if empty { &view.placeholder } else { &view.typed });
         if empty { widgets.typed.add_css_class("placeholder") } else { widgets.typed.remove_css_class("placeholder") };
+        //the cursor sits before the placeholder and after typed text
+        widgets.line.reorder_child_after(&widgets.cursor, (!empty).then_some(&widgets.typed));
         let compact = view.rows.is_none() && !(self.settings().auto_show_list && empty);
         widgets.field.set_visible(compact);
         widgets.description.set_visible(compact && self.settings().extended_info);
@@ -378,6 +383,23 @@ impl Launcher {
         }
     }
 
+    fn blink(&mut self, widgets: &Widgets, restart: bool) {
+        //blinks the cursor while the window shows, keeping it solid for a moment after each key press
+        if restart || !(self.shown && self.settings().cursor_blink) {
+            if let Some(blinking) = self.blinking.take() {
+                blinking.remove();
+            }
+            widgets.cursor.set_opacity(1.0);
+        }
+        if self.shown && self.settings().cursor_blink && self.blinking.is_none() {
+            let cursor = widgets.cursor.clone();
+            self.blinking = Some(glib::timeout_add_local(Duration::from_millis(500), move || {
+                cursor.set_opacity(1.0 - cursor.opacity());
+                glib::ControlFlow::Continue
+            }));
+        }
+    }
+
     fn effects(&mut self, effects: Vec<Effect>, widgets: &Widgets, sender: &ComponentSender<Self>) {
         effects.into_iter().for_each(|effect| match effect {
             Effect::Hide => self.hide(widgets),
@@ -503,14 +525,18 @@ impl Component for Launcher {
         let panel = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         panel.add_css_class("panel");
         let typed = label("typed");
-        typed.set_hexpand(true);
         typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+        let cursor = gtk::Box::builder().valign(gtk::Align::Fill).can_target(false).build();
+        cursor.add_css_class("cursor");
+        let line = gtk::Box::builder().hexpand(true).halign(gtk::Align::Start).build();
+        line.append(&typed);
+        line.append(&cursor);
         let preferences = gtk::Button::builder().label(copy::PREFERENCES).has_frame(false).build();
         let popover = gtk::Popover::builder().child(&preferences).has_arrow(false).build();
         let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text(copy::MENU).popover(&popover).build();
         menu.add_css_class("menu");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        top.append(&typed);
+        top.append(&line);
         top.append(&menu);
         let field_icon = gtk::Image::builder().pixel_size(48).build();
         let field_title = label("field-title");
@@ -678,6 +704,7 @@ impl Component for Launcher {
             scroll: Cell::new(2.0),
             drawn_rows: RefCell::new(None),
             ticking: None,
+            blinking: None,
             rescan: None,
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
             _watchers: config.into_iter().chain(store).chain(recent).chain(own).collect(),
@@ -694,7 +721,7 @@ impl Component for Launcher {
             session,
             paths,
         };
-        let widgets = Widgets { window: root.clone(), wrapper, panel, typed, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
+        let widgets = Widgets { window: root.clone(), wrapper, panel, line, typed, cursor, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
         model.load_keymap();
         model.schedule_rescan(&sender);
         if !layer {
@@ -709,6 +736,7 @@ impl Component for Launcher {
     }
 
     fn update_with_view(&mut self, widgets: &mut Self::Widgets, message: Self::Input, sender: ComponentSender<Self>, _root: &Self::Root) {
+        let pressed = matches!(message, Msg::Press(..));
         match message {
             Msg::Toggle(time) if self.shown => {
                 let _ = time;
@@ -869,6 +897,7 @@ impl Component for Launcher {
             }
         }
         self.render(widgets);
+        self.blink(widgets, pressed);
         self.reposition(widgets, false);
     }
 }

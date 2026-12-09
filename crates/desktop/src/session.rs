@@ -30,6 +30,8 @@ pub struct Session {
     pub query: String,
     //the cursor's place in the query, in characters
     pub cursor: usize,
+    //where a selection started; the text between it and the cursor is selected
+    anchor: Option<usize>,
     pub results: Vec<Item>,
     pub selected: usize,
     //the first row the list shows
@@ -66,6 +68,8 @@ pub struct View {
     pub typed: String,
     //the cursor's place in the typed text, in characters
     pub cursor: usize,
+    //the selected characters, empty when nothing is selected
+    pub selection: std::ops::Range<usize>,
     //shown dimmed in place of the typed text
     pub placeholder: String,
     //the focused match, shown while the list is closed
@@ -82,7 +86,7 @@ pub fn unix_now() -> i64 {
 
 impl Session {
     pub fn new(world: World, deliver: Deliver) -> Session {
-        Session { world, query: String::new(), cursor: 0, results: vec![], selected: 0, top: 0, list_open: false, choices: vec![], choice: 0, pending: 0, generation: 0, waiting: None, browse: Browse::default(), renaming: None, deliver, clock: unix_now }
+        Session { world, query: String::new(), cursor: 0, anchor: None, results: vec![], selected: 0, top: 0, list_open: false, choices: vec![], choice: 0, pending: 0, generation: 0, waiting: None, browse: Browse::default(), renaming: None, deliver, clock: unix_now }
     }
 
     fn page(&self) -> usize {
@@ -155,6 +159,7 @@ impl Session {
 
     pub fn set_query(&mut self, query: String) -> Vec<Effect> {
         self.cursor = query.chars().count();
+        self.anchor = None;
         self.query = query;
         self.searched()
     }
@@ -165,13 +170,43 @@ impl Session {
         let chars: Vec<char> = self.query.chars().collect();
         self.query = format!("{}{added}{}", chars[..start].iter().collect::<String>(), chars[end..].iter().collect::<String>());
         self.cursor = start + added.chars().count();
+        self.anchor = None;
         self.searched()
     }
 
+    fn selection(&self) -> Option<(usize, usize)> {
+        self.anchor.filter(|&anchor| anchor != self.cursor).map(|anchor| (anchor.min(self.cursor), anchor.max(self.cursor)))
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        self.selection().map(|(start, end)| self.query.chars().skip(start).take(end - start).collect())
+    }
+
     pub fn type_text(&mut self, text: &str) -> Vec<Effect> {
-        //inserts typed or pasted text at the cursor, without line breaks
+        //inserts typed or pasted text at the cursor in place of any selection, without line breaks
         let added: String = text.chars().filter(|c| !c.is_control()).collect();
-        self.edit(self.cursor, self.cursor, &added)
+        let (start, end) = self.selection().unwrap_or((self.cursor, self.cursor));
+        self.edit(start, end, &added)
+    }
+
+    fn place(&mut self, at: usize, extend: bool) {
+        //moves the cursor, extending the selection from where the cursor was when asked
+        self.anchor = if extend { self.anchor.or(Some(self.cursor)) } else { None };
+        self.cursor = at.min(self.query.chars().count());
+    }
+
+    pub fn edited(&mut self, query: String, anchor: usize, cursor: usize) -> Vec<Effect> {
+        //takes the text, selection, and cursor of a text field the UI let the user change, as with the mouse
+        let effects = if query == self.query {
+            vec![]
+        } else {
+            self.browse = Browse::default();
+            self.query = query;
+            self.searched()
+        };
+        self.place(anchor, false);
+        self.place(cursor, true);
+        effects
     }
 
     pub fn reset(&mut self) {
@@ -276,26 +311,40 @@ impl Session {
                 });
                 vec![]
             }
-            "cursor-left" | "cursor-right" | "cursor-word-left" | "cursor-word-right" | "cursor-start" | "cursor-end" => {
-                let chars: Vec<char> = self.query.chars().collect();
-                self.cursor = match action {
-                    "cursor-left" => self.cursor.saturating_sub(1),
-                    "cursor-right" => (self.cursor + 1).min(chars.len()),
-                    "cursor-word-left" => editing::word_before(&chars, self.cursor),
-                    "cursor-word-right" => editing::word_after(&chars, self.cursor),
-                    "cursor-start" => 0,
-                    _ => chars.len(),
-                };
+            "select-all" => {
+                self.anchor = Some(0);
+                self.cursor = self.query.chars().count();
                 vec![]
             }
+            "cursor-left" | "cursor-right" | "cursor-word-left" | "cursor-word-right" | "cursor-start" | "cursor-end" | "select-left" | "select-right" | "select-word-left" | "select-word-right" | "select-start" | "select-end" => {
+                //moving without Shift collapses a selection, Left and Right to its edge
+                let chars: Vec<char> = self.query.chars().collect();
+                let (selecting, place) = action.split_once('-').map_or((false, action), |(kind, place)| (kind == "select", place));
+                let edges = self.selection().filter(|_| !selecting);
+                let at = match place {
+                    "left" => edges.map_or(self.cursor.saturating_sub(1), |(start, _)| start),
+                    "right" => edges.map_or((self.cursor + 1).min(chars.len()), |(_, end)| end),
+                    "word-left" => editing::word_before(&chars, self.cursor),
+                    "word-right" => editing::word_after(&chars, self.cursor),
+                    "start" => 0,
+                    _ => chars.len(),
+                };
+                self.place(at, selecting);
+                vec![]
+            }
+            "copy" => self.selected_text().map(Effect::Copy).into_iter().collect(),
+            "cut" => match (self.selected_text(), self.selection()) {
+                (Some(text), Some((start, end))) => [Effect::Copy(text)].into_iter().chain(self.edit(start, end, "")).collect(),
+                _ => vec![],
+            },
             "delete-char" | "delete-next-char" | "delete-word" | "delete-next-word" => {
                 let chars: Vec<char> = self.query.chars().collect();
-                let (start, end) = match action {
+                let (start, end) = self.selection().unwrap_or(match action {
                     "delete-char" => (self.cursor.saturating_sub(1), self.cursor),
                     "delete-next-char" => (self.cursor, (self.cursor + 1).min(chars.len())),
                     "delete-word" => (editing::word_before(&chars, self.cursor), self.cursor),
                     _ => (self.cursor, editing::word_after(&chars, self.cursor)),
-                };
+                });
                 if start == end { vec![] } else { self.edit(start, end, "") }
             }
             "clear" if self.query.is_empty() && self.renaming.is_none() => vec![Effect::Hide],
@@ -324,6 +373,7 @@ impl Session {
         View {
             typed: self.query.clone(),
             cursor: self.cursor,
+            selection: self.selection().map_or(self.cursor..self.cursor, |(start, end)| start..end),
             placeholder: match &self.renaming {
                 Some(path) => format!("New name for {}", file_name(path)),
                 None => "Type to search".to_string(),
@@ -440,6 +490,28 @@ mod tests {
         session.run("cursor-right");
         session.run("delete-word");
         assert_eq!((session.query.as_str(), session.view().cursor), ("oo ", 3));
+    }
+
+    #[test]
+    fn selections_are_replaced_copied_and_collapsed() {
+        let mut session = session(Settings::default(), "select");
+        session.type_text("tool one two");
+        session.run("select-word-left");
+        session.run("select-left");
+        assert_eq!(session.view().selection, 8..12);
+        assert_eq!(session.run("cut"), vec![Effect::Copy(" two".to_string())]);
+        assert_eq!(session.query, "tool one");
+        session.edited("tool one".to_string(), 4, 0);
+        assert_eq!(session.run("copy"), vec![Effect::Copy("tool".to_string())]);
+        session.run("cursor-right");
+        assert_eq!((session.cursor, session.view().selection), (4, 4..4));
+        session.edited("tool one".to_string(), 0, 5);
+        session.type_text("s");
+        assert_eq!(session.query, "sone");
+        session.run("select-all");
+        session.run("delete-char");
+        assert_eq!(session.run("copy"), vec![]);
+        assert_eq!(session.query, "");
     }
 
     #[test]

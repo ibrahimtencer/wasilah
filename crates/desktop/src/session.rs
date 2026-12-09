@@ -234,37 +234,37 @@ impl Session {
             "activate" => vec![Effect::Hide],
             "exit" => vec![Effect::Quit],
             "go" => self.go(true),
-            "go_without_hide" => self.go(false),
+            "go-without-hide" => self.go(false),
             "execute" if !self.query.trim().is_empty() && self.renaming.is_none() => {
                 let outcome = actions::run_command(self.query.trim(), false, &self.world);
                 self.outcome(outcome, true)
             }
-            "next_action" => {
+            "next-action" => {
                 self.choice = (self.choice + 1) % cycle;
                 vec![]
             }
-            "prev_action" => {
+            "prev-action" => {
                 self.choice = (self.choice + cycle - 1) % cycle;
                 vec![]
             }
-            "next_match" if !self.list_open && !self.query.is_empty() && self.renaming.is_none() => {
+            "next-match" if !self.list_open && !self.query.is_empty() && self.renaming.is_none() => {
                 self.list_open = true;
                 vec![]
             }
-            "next_match" | "prev_match" | "first_match" | "last_match" | "next_match_page" | "prev_match_page" => {
+            "next-match" | "prev-match" | "first-match" | "last-match" | "next-match-page" | "prev-match-page" => {
                 self.select(match action {
-                    "next_match" => (self.selected + 1).min(last),
-                    "prev_match" => self.selected.saturating_sub(1),
-                    "first_match" => 0,
-                    "last_match" => last,
-                    "next_match_page" => (self.selected + self.page()).min(last),
+                    "next-match" => (self.selected + 1).min(last),
+                    "prev-match" => self.selected.saturating_sub(1),
+                    "first-match" => 0,
+                    "last-match" => last,
+                    "next-match-page" => (self.selected + self.page()).min(last),
                     _ => self.selected.saturating_sub(self.page()),
                 });
                 vec![]
             }
-            "delete_char" | "delete_word" => {
+            "delete-char" | "delete-word" => {
                 self.browse = Browse::default();
-                let kept = if action == "delete_char" { self.query.chars().count().saturating_sub(1) } else { self.query.trim_end().rfind(char::is_whitespace).map_or(0, |at| self.query[..=at].chars().count()) };
+                let kept = if action == "delete-char" { self.query.chars().count().saturating_sub(1) } else { self.query.trim_end().rfind(char::is_whitespace).map_or(0, |at| self.query[..=at].chars().count()) };
                 self.set_query(self.query.chars().take(kept).collect())
             }
             "clear" if self.query.is_empty() && self.renaming.is_none() => vec![Effect::Hide],
@@ -273,8 +273,8 @@ impl Session {
                 vec![]
             }
             "paste" => vec![Effect::Paste],
-            "history_prev" if self.renaming.is_none() => self.browsed(history::previous(&self.world.state.queries, &self.browse, &self.query)),
-            "history_next" if self.renaming.is_none() => self.browsed(history::next(&self.world.state.queries, &self.browse)),
+            "history-prev" if self.renaming.is_none() => self.browsed(history::previous(&self.world.state.queries, &self.browse, &self.query)),
+            "history-next" if self.renaming.is_none() => self.browsed(history::next(&self.world.state.queries, &self.browse)),
             _ => vec![],
         }
     }
@@ -334,9 +334,9 @@ mod tests {
         let mut session = session(Settings::default(), "open");
         session.type_text("tool");
         assert_eq!((session.view().rows, session.view().field.map(|row| row.title)), (None, Some("Tool 01".to_string())));
-        session.run("next_match");
+        session.run("next-match");
         assert_eq!((session.selected, titles(&session.view()).len(), session.view().field), (0, 5, None));
-        ["prev_match", "prev_match_page", "first_match"].iter().for_each(|action| {
+        ["prev-match", "prev-match-page", "first-match"].iter().for_each(|action| {
             session.run(action);
         });
         assert!(session.list_open);
@@ -349,16 +349,16 @@ mod tests {
     fn moving_scrolls_the_page_and_reports_the_position() {
         let mut session = session(Settings::default(), "move");
         session.type_text("tool");
-        ["next_match", "next_match", "next_match_page"].iter().for_each(|action| {
+        ["next-match", "next-match", "next-match-page"].iter().for_each(|action| {
             session.run(action);
         });
         assert_eq!((session.selected, session.view().status.as_str()), (6, "7 of 12"));
         assert_eq!(titles(&session.view()), ["Tool 03", "Tool 04", "Tool 05", "Tool 06", "Tool 07"]);
-        session.run("last_match");
+        session.run("last-match");
         assert_eq!((session.selected, titles(&session.view())[4].as_str()), (11, "Tool 12"));
-        session.run("next_match");
+        session.run("next-match");
         assert_eq!(session.selected, 11);
-        session.run("first_match");
+        session.run("first-match");
         assert_eq!((session.selected, session.top), (0, 0));
     }
 
@@ -375,16 +375,16 @@ mod tests {
         let mut session = session(Settings::default(), "edit");
         session.type_text("tool  one two\n");
         assert_eq!(session.query, "tool  one two");
-        session.run("delete_word");
+        session.run("delete-word");
         assert_eq!(session.query, "tool  one ");
-        session.run("delete_word");
-        session.run("delete_char");
+        session.run("delete-word");
+        session.run("delete-char");
         assert_eq!(session.query, "tool ");
-        session.run("history_prev");
-        session.run("history_prev");
+        session.run("history-prev");
+        session.run("history-prev");
         assert_eq!(session.query, "old");
-        session.run("history_next");
-        session.run("history_next");
+        session.run("history-next");
+        session.run("history-next");
         assert_eq!(session.query, "tool ");
     }
 
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(session.run("go"), vec![Effect::Hide]);
         assert!(session.world.usage.contains_key("app:3.desktop"));
         assert_eq!(store::load_state(&session.world.paths.state_file()).queries.last().map(String::as_str), Some("tool 03"));
-        assert_eq!(session.run("go_without_hide"), vec![]);
+        assert_eq!(session.run("go-without-hide"), vec![]);
         session.reset();
         assert_eq!((session.query.as_str(), session.results.len()), ("", 0));
         assert_eq!(session.run("execute"), vec![]);
@@ -411,8 +411,8 @@ mod tests {
         session.pending = 1;
         session.deliver(session.generation - 1, extra("stale"));
         assert_eq!((session.pending, session.results.len()), (1, 12));
-        session.run("next_match");
-        session.run("next_match");
+        session.run("next-match");
+        session.run("next-match");
         session.waiting = Some(extra("held"));
         session.timeout(session.generation - 1);
         assert_eq!(session.waiting.as_ref().map(|held| held[0].title.as_str()), Some("held"));

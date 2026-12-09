@@ -320,7 +320,7 @@ fn split_line(line: &str) -> Option<(usize, Range<usize>)> {
     line.match_indices('=').find_map(|(at, _)| {
         let rest = &line[at + 1..];
         let lead = rest.len() - rest.trim_start_matches(BLANK).len();
-        let length = rest[lead..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len() - lead);
+        let length = rest[lead..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len() - lead);
         let tail = rest[lead + length..].trim_start_matches(BLANK);
         (tail.is_empty() || tail.starts_with('#')).then(|| (at, at + 1 + lead..at + 1 + lead + length))
     })
@@ -331,7 +331,8 @@ fn parse_line(line: &str, actions: &[&str], options: &Options) -> Option<Result<
     let content = line.trim_matches(BLANK);
     (!content.is_empty() && !content.starts_with('#')).then(|| {
         let (at, span) = split_line(line).ok_or(Problem::NoEquals)?;
-        let action = line[span].to_lowercase();
+        //an underscore reads as a hyphen, so go_without_hide means go-without-hide
+        let action = line[span].to_lowercase().replace('_', "-");
         let combo = parse_combo(&line[..at], options).map_err(Problem::Combo)?;
         if ["", "none", "nil", "null", "nothing"].contains(&action.as_str()) {
             Ok((combo, None))
@@ -428,8 +429,8 @@ pub fn export(keymap: &Keymap, actions: &[&str], options: &Options) -> String {
 mod tests {
     use super::*;
 
-    const ACTIONS: [&str; 5] = ["new_note", "quit", "search", "pin", "larger_text"];
-    const DEFAULTS: [(&str, &str); 2] = [("ctrl-n", "new_note"), ("ctrl-q", "quit")];
+    const ACTIONS: [&str; 5] = ["new-note", "quit", "search", "pin", "larger-text"];
+    const DEFAULTS: [(&str, &str); 2] = [("ctrl-n", "new-note"), ("ctrl-q", "quit")];
 
     fn combo(text: &str) -> Combo {
         parse_combo(text, &Options::default()).unwrap()
@@ -554,16 +555,23 @@ mod tests {
 
     #[test]
     fn the_separating_equals_is_the_last_plausible_one() {
-        let (keymap, warnings) = load("ctrl-= = larger_text\n= = pin\nctrl-w = quit #closing = done\n", &[], &ACTIONS, &Options::default());
+        let (keymap, warnings) = load("ctrl-= = larger-text\n= = pin\nctrl-w = quit #closing = done\n", &[], &ACTIONS, &Options::default());
         assert_eq!(warnings, vec![]);
-        assert_eq!(keymap.bindings, vec![(combo("ctrl-="), "larger_text".into()), (combo("="), "pin".into()), (combo("ctrl-w"), "quit".into())]);
+        assert_eq!(keymap.bindings, vec![(combo("ctrl-="), "larger-text".into()), (combo("="), "pin".into()), (combo("ctrl-w"), "quit".into())]);
+    }
+
+    #[test]
+    fn underscores_in_an_action_read_as_hyphens() {
+        let (keymap, warnings) = load("ctrl-t = New_Note\n", &[], &ACTIONS, &Options::default());
+        assert_eq!(warnings, vec![]);
+        assert_eq!(keymap.bindings, vec![(combo("ctrl-t"), "new-note".into())]);
     }
 
     #[test]
     fn file_lines_lie_over_the_defaults() {
         let text = "#comment\n\n  ctrl-t = New_Note\r\nctrl-n = none\nctrl-q =\nctrl-n = search\n";
         let (keymap, warnings) = load(text, &DEFAULTS, &ACTIONS, &Options::default());
-        assert_eq!(keymap.bindings, vec![(combo("ctrl-t"), "new_note".into()), (combo("ctrl-n"), "search".into())]);
+        assert_eq!(keymap.bindings, vec![(combo("ctrl-t"), "new-note".into()), (combo("ctrl-n"), "search".into())]);
         assert_eq!(warnings.iter().map(|warning| (warning.line, warning.problem.clone())).collect::<Vec<_>>(), vec![(6, Problem::Repeated)]);
         let (alone, _) = load("ctrl-t = pin\n", &DEFAULTS, &ACTIONS, &Options { defaults: false, ..Options::default() });
         assert_eq!(alone.bindings, vec![(combo("ctrl-t"), "pin".into())]);
@@ -578,16 +586,16 @@ mod tests {
 
     #[test]
     fn matching_presses() {
-        let (keymap, _) = load("ctrl-n = new_note\nrctrl-n = pin\n*ctrl-n = search\nctrl-? = quit\nctrl-shift-n = larger_text\n", &[], &ACTIONS, &Options::default());
+        let (keymap, _) = load("ctrl-n = new-note\nrctrl-n = pin\n*ctrl-n = search\nctrl-? = quit\nctrl-shift-n = larger-text\n", &[], &ACTIONS, &Options::default());
         let ctrl_n = |ctrl: Held, physical: Option<&str>| press(Key::Char('n'), |press| (press.ctrl, press.physical) = (ctrl, physical.map(String::from)));
-        assert_eq!(keymap.action(&ctrl_n(LEFT, None)), Some("new_note"));
+        assert_eq!(keymap.action(&ctrl_n(LEFT, None)), Some("new-note"));
         assert_eq!(keymap.action(&ctrl_n(RIGHT, None)), Some("pin"));
         assert_eq!(keymap.action(&ctrl_n(RIGHT, Some("n"))), Some("search"));
-        assert_eq!(keymap.action(&ctrl_n(Held { unsided: true, ..Held::default() }, None)), Some("new_note"));
+        assert_eq!(keymap.action(&ctrl_n(Held { unsided: true, ..Held::default() }, None)), Some("new-note"));
         assert_eq!(keymap.action(&ctrl_n(Held::default(), None)), None);
         let question = KeyPress { keys: vec![(Key::Char('?'), true), (Key::Char('/'), false)], ctrl: LEFT, shift: LEFT, ..KeyPress::default() };
         assert_eq!(keymap.action(&question), Some("quit"));
-        assert_eq!(keymap.action(&press(Key::Char('n'), |press| (press.ctrl, press.shift) = (LEFT, RIGHT))), Some("larger_text"));
+        assert_eq!(keymap.action(&press(Key::Char('n'), |press| (press.ctrl, press.shift) = (LEFT, RIGHT))), Some("larger-text"));
         assert_eq!(keymap.action(&press(Key::Char('n'), |press| (press.ctrl, press.alt) = (LEFT, LEFT))), None);
     }
 
@@ -599,8 +607,8 @@ mod tests {
         assert_eq!(assign("ctrl-t =\n", &combo("ctrl-t"), "quit", &DEFAULTS, &ACTIONS, &options), "ctrl-t = quit\n");
         assert_eq!(assign("ctrl-t = #off\n", &combo("ctrl-t"), "quit", &DEFAULTS, &ACTIONS, &options), "ctrl-t = quit #off\n");
         assert_eq!(assign("#mine", &combo("shift-ctrl-p"), "pin", &DEFAULTS, &ACTIONS, &options), "#mine\nctrl-shift-p = pin\n");
-        assert_eq!(assign("", &combo("ctrl-n"), "new_note", &DEFAULTS, &ACTIONS, &options), "");
-        assert_eq!(assign("", &combo("ctrl-n"), "new_note", &DEFAULTS, &ACTIONS, &Options { defaults: false, ..options }), "ctrl-n = new_note\n");
+        assert_eq!(assign("", &combo("ctrl-n"), "new-note", &DEFAULTS, &ACTIONS, &options), "");
+        assert_eq!(assign("", &combo("ctrl-n"), "new-note", &DEFAULTS, &ACTIONS, &Options { defaults: false, ..options }), "ctrl-n = new-note\n");
     }
 
     #[test]
@@ -614,7 +622,7 @@ mod tests {
 
     #[test]
     fn exporting_lists_every_action() {
-        let (keymap, _) = load("ctrl-t = new_note\n", &DEFAULTS, &["new_note", "quit", "pin"], &Options::default());
-        assert_eq!(export(&keymap, &["new_note", "quit", "pin"], &Options::default()), "ctrl-n = new_note\nctrl-t = new_note\nctrl-q = quit\n# = pin\n");
+        let (keymap, _) = load("ctrl-t = new-note\n", &DEFAULTS, &["new-note", "quit", "pin"], &Options::default());
+        assert_eq!(export(&keymap, &["new-note", "quit", "pin"], &Options::default()), "ctrl-n = new-note\nctrl-t = new-note\nctrl-q = quit\n# = pin\n");
     }
 }

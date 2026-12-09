@@ -206,7 +206,7 @@ mod tests {
     fn default_keys_match_their_presses() {
         let (keymap, _) = load("", &wasilah_core::actions::default_keys(true, false), &wasilah_core::actions::names(), &Options::default());
         assert_eq!(keymap.action(&press(Platform::Mac, &KeyEvent { meta_left: true, ..event(0x09, 0, "v", "v") })), Some("paste"));
-        assert_eq!(keymap.action(&press(Platform::Mac, &event(0x33, 0, "", ""))), Some("delete_char"));
+        assert_eq!(keymap.action(&press(Platform::Mac, &event(0x33, 0, "", ""))), Some("delete-char"));
         let (keymap, _) = load("", &wasilah_core::actions::default_keys(false, true), &wasilah_core::actions::names(), &Options::default());
         assert_eq!(keymap.action(&press(Platform::Windows, &KeyEvent { alt_left: true, ..event(0x20, 0x39, " ", " ") })), Some("activate"));
         assert_eq!(keymap.action(&press(Platform::Windows, &event(0x0D, 0xE01C, "\r", "\r"))), Some("go"));

@@ -90,6 +90,9 @@ pub struct Launcher {
     index_watcher: Option<notify::RecommendedWatcher>,
     preferences: Option<gtk::Window>,
     menu_open: Rc<Cell<bool>>,
+    portal: Option<crate::portal::Binding>,
+    portal_combos: Vec<Combo>,
+    toggle: relm4::Sender<Msg>,
     _monitor: gio::AppInfoMonitor,
     _hold: gio::ApplicationHoldGuard,
 }
@@ -390,8 +393,17 @@ impl Launcher {
         if !warnings.is_empty() {
             system::notify("Some shortcuts could not be read", &warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
         }
+        let activate: Vec<Combo> = keymap.combos("activate").cloned().collect();
         if let (Some(hotkeys), Some(x)) = (&self.hotkeys, &self.x) {
-            hotkeys.set(x, keymap.combos("activate").cloned().collect());
+            hotkeys.set(x, activate);
+        } else if self.layer && activate != self.portal_combos {
+            //on Wayland the portal binds the shortcut where the desktop offers one; elsewhere the user binds a key to the wasilah command
+            self.portal_combos = activate.clone();
+            self.portal = None;
+            if !activate.is_empty() && crate::portal::available() {
+                let pressed = self.toggle.clone();
+                self.portal = crate::portal::bind(&activate, "Show or hide Wasilah", move || pressed.emit(Msg::Toggle(0)));
+            }
         }
         self.keymap = keymap;
     }
@@ -641,6 +653,9 @@ impl Component for Launcher {
             index_watcher: None,
             preferences: None,
             menu_open,
+            portal: None,
+            portal_combos: vec![],
+            toggle: sender.input_sender().clone(),
             _monitor: monitor,
             _hold: relm4::main_application().hold(),
             session,

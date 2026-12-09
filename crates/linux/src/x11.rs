@@ -88,7 +88,7 @@ impl X {
     }
 }
 
-fn keysym(key: &Key) -> Option<u32> {
+pub fn keysym(key: &Key) -> Option<u32> {
     match key {
         Key::Char(c) if (*c as u32) < 0x100 => Some(*c as u32),
         Key::Char(c) => Some(0x0100_0000 | *c as u32),

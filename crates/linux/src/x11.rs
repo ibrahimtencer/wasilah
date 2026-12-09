@@ -57,6 +57,13 @@ impl X {
         let _ = self.connection.flush();
     }
 
+    pub fn other_client_focused(&self, own: u32) -> bool {
+        //true when another application's window has the keyboard focus, rather than ours or none
+        let Some(focus) = self.connection.get_input_focus().ok().and_then(|cookie| cookie.reply().ok()).map(|reply| reply.focus) else { return false };
+        let managed = self.connection.get_property(false, focus, self.atom("WM_STATE"), x11rb::NONE, 0, 1).ok().and_then(|cookie| cookie.reply().ok()).is_some_and(|reply| reply.type_ != x11rb::NONE);
+        focus != own && focus != self.root && managed
+    }
+
     pub fn keep_above(&self, window: u32) {
         //asks the window manager to keep the mapped window above others and out of task lists
         let state = self.atom("_NET_WM_STATE");

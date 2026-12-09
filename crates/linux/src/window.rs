@@ -541,9 +541,8 @@ impl Component for Launcher {
         let menu_open = Rc::new(Cell::new(false));
         let opened = menu_open.clone();
         popover.connect_show(move |_| opened.set(true));
-        let (opened, closed) = (menu_open.clone(), sender.clone());
+        let closed = sender.clone();
         popover.connect_closed(move |_| {
-            opened.set(false);
             let closed = closed.clone();
             glib::timeout_add_local_once(Duration::from_millis(150), move || closed.input(Msg::MenuClosed));
         });
@@ -555,8 +554,12 @@ impl Component for Launcher {
         let sides = Rc::new(Cell::new(Sides::default()));
         let controller = gtk::EventControllerKey::new();
         controller.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (held, typing, window) = (sides.clone(), sender.clone(), root.clone());
+        let (held, typing, window, menu) = (sides.clone(), sender.clone(), root.clone(), menu_open.clone());
         controller.connect_key_pressed(move |controller, key, keycode, state| {
+            //the open menu gets its own keys, such as Escape to close it
+            if menu.get() {
+                return glib::Propagation::Proceed;
+            }
             match keys::track(held.get(), key, true) {
                 Some(updated) => held.set(updated),
                 None => typing.input(Msg::Press(keys::press(key, keycode, controller.group(), state, held.get(), &display_of(&window)), keys::typed(key, state))),
@@ -739,9 +742,15 @@ impl Component for Launcher {
                 }
             }
             Msg::MenuClosed => {
-                //the menu held the focus; if it did not come back, the user clicked elsewhere
-                if self.shown && self.was_active && !widgets.window.is_active() && !self.layer {
-                    self.hide(widgets);
+                //the menu counts as open until here, since the focus change from closing it arrives after it closes
+                self.menu_open.set(false);
+                //the menu held the focus: another application having it now means the user clicked elsewhere, and otherwise the launcher takes it back
+                if let (true, false, Some(x), Some(window)) = (self.shown, widgets.window.is_active(), &self.x, xid(&widgets.window)) {
+                    if x.other_client_focused(window) {
+                        self.hide(widgets);
+                    } else {
+                        x.focus(window, 0);
+                    }
                 }
             }
             Msg::Resized(width, height) => {

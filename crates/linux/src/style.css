@@ -24,19 +24,18 @@ window.wasilah {
   font-size: 11pt;
 }
 
-.wasilah .typed.placeholder {
+.wasilah .typed placeholder {
   opacity: 0.55;
 }
 
-.wasilah.dark .typed.placeholder {
-  opacity: 0.8;
-  font-weight: 600;
+.wasilah .typed selection {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
 }
 
-.wasilah .cursor {
-  background-color: @theme_fg_color;
-  min-width: 1px;
-  margin: 2px 1px;
+.wasilah.dark .typed placeholder {
+  opacity: 0.8;
+  font-weight: 600;
 }
 
 .wasilah .field-title {

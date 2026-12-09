@@ -40,6 +40,8 @@ pub enum Msg {
     Results(u64, Vec<Item>),
     Timeout(u64),
     Pasted(String),
+    //the text field's text, selection, or cursor changed by the mouse or its menu
+    FieldChanged,
     Copied(String),
     //something a part depends on changed; reload it once things settle
     Changed(Kind),
@@ -92,7 +94,8 @@ pub struct Launcher {
     scroll: Cell<f64>,
     drawn_rows: RefCell<Option<Vec<Row>>>,
     ticking: Option<glib::SourceId>,
-    blinking: Option<glib::SourceId>,
+    //set while the window updates the text field, so its own changes are not read back
+    syncing: Rc<Cell<bool>>,
     rescan: Option<glib::SourceId>,
     theme: (Option<glib::GString>, bool),
     _watchers: Vec<notify::RecommendedWatcher>,
@@ -112,9 +115,7 @@ pub struct Widgets {
     window: gtk::Window,
     wrapper: gtk::Box,
     panel: gtk::Box,
-    typed: gtk::Label,
-    rest: gtk::Label,
-    cursor: gtk::Box,
+    text: gtk::Text,
     field: gtk::Box,
     field_icon: gtk::Image,
     field_scroll: gtk::ScrolledWindow,
@@ -222,11 +223,16 @@ impl Launcher {
     fn render(&self, widgets: &Widgets) {
         let view = self.session.view();
         let empty = view.typed.is_empty();
-        //the cursor sits between the typed text on either side of it, or before the placeholder
-        let split = view.typed.char_indices().nth(view.cursor).map_or(view.typed.len(), |(at, _)| at);
-        widgets.typed.set_text(&view.typed[..split]);
-        widgets.rest.set_text(if empty { &view.placeholder } else { &view.typed[split..] });
-        if empty { widgets.rest.add_css_class("placeholder") } else { widgets.rest.remove_css_class("placeholder") };
+        self.syncing.set(true);
+        if widgets.text.text() != view.typed {
+            widgets.text.set_text(&view.typed);
+        }
+        if widgets.text.placeholder_text().as_deref() != Some(view.placeholder.as_str()) {
+            widgets.text.set_placeholder_text(Some(&view.placeholder));
+        }
+        let anchor = if view.cursor == view.selection.start { view.selection.end } else { view.selection.start };
+        widgets.text.select_region(anchor as i32, view.cursor as i32);
+        self.syncing.set(false);
         let compact = view.rows.is_none() && !(self.settings().auto_show_list && empty);
         widgets.field.set_visible(compact);
         widgets.description.set_visible(compact && self.settings().extended_info);
@@ -353,6 +359,8 @@ impl Launcher {
             widgets.wrapper.set_opacity(0.0);
         }
         widgets.window.present();
+        widgets.text.settings().set_gtk_cursor_blink(self.settings().cursor_blink);
+        widgets.text.grab_focus_without_selecting();
         self.reposition(widgets, true);
         if let (Some(x), Some(window)) = (&self.x, xid(&widgets.window)) {
             x.keep_above(window);
@@ -381,23 +389,6 @@ impl Launcher {
         self.sides.set(Sides::default());
         if let Some(ticking) = self.ticking.take() {
             ticking.remove();
-        }
-    }
-
-    fn blink(&mut self, widgets: &Widgets, restart: bool) {
-        //blinks the cursor while the window shows, keeping it solid for a moment after each key press
-        if restart || !(self.shown && self.settings().cursor_blink) {
-            if let Some(blinking) = self.blinking.take() {
-                blinking.remove();
-            }
-            widgets.cursor.set_opacity(1.0);
-        }
-        if self.shown && self.settings().cursor_blink && self.blinking.is_none() {
-            let cursor = widgets.cursor.clone();
-            self.blinking = Some(glib::timeout_add_local(Duration::from_millis(500), move || {
-                cursor.set_opacity(1.0 - cursor.opacity());
-                glib::ControlFlow::Continue
-            }));
         }
     }
 
@@ -525,22 +516,29 @@ impl Component for Launcher {
 
         let panel = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         panel.add_css_class("panel");
-        let typed = label("typed");
-        typed.set_ellipsize(gtk::pango::EllipsizeMode::Start);
-        let rest = label("typed");
-        rest.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        let cursor = gtk::Box::builder().valign(gtk::Align::Fill).can_target(false).build();
-        cursor.add_css_class("cursor");
-        let line = gtk::Box::builder().hexpand(true).halign(gtk::Align::Start).valign(gtk::Align::Center).build();
-        line.append(&typed);
-        line.append(&cursor);
-        line.append(&rest);
+        //keys never reach the text field, since the window takes them all for the keymap; the field shows the session's text and takes the mouse
+        let text = gtk::Text::builder().hexpand(true).valign(gtk::Align::Center).build();
+        text.add_css_class("typed");
+        let syncing = Rc::new(Cell::new(false));
+        let changed = |sender: ComponentSender<Launcher>, syncing: Rc<Cell<bool>>| {
+            move || {
+                if !syncing.get() {
+                    sender.input(Msg::FieldChanged);
+                }
+            }
+        };
+        let on_change = changed(sender.clone(), syncing.clone());
+        text.connect_changed(move |_| on_change());
+        ["cursor-position", "selection-bound"].iter().for_each(|property| {
+            let on_change = changed(sender.clone(), syncing.clone());
+            text.connect_notify_local(Some(property), move |_, _| on_change());
+        });
         let preferences = gtk::Button::builder().label(copy::PREFERENCES).has_frame(false).build();
         let popover = gtk::Popover::builder().child(&preferences).has_arrow(false).build();
         let menu = gtk::MenuButton::builder().icon_name("open-menu-symbolic").has_frame(false).focus_on_click(false).can_focus(false).tooltip_text(copy::MENU).popover(&popover).build();
         menu.add_css_class("menu");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        top.append(&line);
+        top.append(&text);
         top.append(&menu);
         let field_icon = gtk::Image::builder().pixel_size(48).build();
         let field_title = label("field-title");
@@ -708,7 +706,7 @@ impl Component for Launcher {
             scroll: Cell::new(2.0),
             drawn_rows: RefCell::new(None),
             ticking: None,
-            blinking: None,
+            syncing,
             rescan: None,
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
             _watchers: config.into_iter().chain(store).chain(recent).chain(own).collect(),
@@ -725,7 +723,7 @@ impl Component for Launcher {
             session,
             paths,
         };
-        let widgets = Widgets { window: root.clone(), wrapper, panel, typed, rest, cursor, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
+        let widgets = Widgets { window: root.clone(), wrapper, panel, text, field, field_icon, field_scroll, field_title, description, detail, action, list, status, footer, outline };
         model.load_keymap();
         model.schedule_rescan(&sender);
         if !layer {
@@ -740,7 +738,6 @@ impl Component for Launcher {
     }
 
     fn update_with_view(&mut self, widgets: &mut Self::Widgets, message: Self::Input, sender: ComponentSender<Self>, _root: &Self::Root) {
-        let pressed = matches!(message, Msg::Press(..));
         match message {
             Msg::Toggle(time) if self.shown => {
                 let _ = time;
@@ -770,6 +767,11 @@ impl Component for Launcher {
             }
             Msg::Results(generation, items) => self.session.deliver(generation, items),
             Msg::Timeout(generation) => self.session.timeout(generation),
+            Msg::FieldChanged => {
+                let field = &widgets.text;
+                let effects = self.session.edited(field.text().to_string(), field.property::<i32>("selection-bound").max(0) as usize, field.position().max(0) as usize);
+                self.effects(effects, widgets, &sender);
+            }
             Msg::Pasted(text) => {
                 let effects = self.session.type_text(&text);
                 self.effects(effects, widgets, &sender);
@@ -901,7 +903,6 @@ impl Component for Launcher {
             }
         }
         self.render(widgets);
-        self.blink(widgets, pressed);
         self.reposition(widgets, false);
     }
 }

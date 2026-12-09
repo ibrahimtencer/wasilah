@@ -414,6 +414,7 @@ impl Launcher {
         effects.into_iter().for_each(|effect| match effect {
             Effect::Hide => self.hide(widgets),
             Effect::Quit => relm4::main_application().quit(),
+            Effect::Preferences => sender.input(Msg::Preferences),
             Effect::Copy(text) => display_of(&widgets.window).clipboard().set_text(&text),
             Effect::Paste => {
                 let sender = sender.clone();

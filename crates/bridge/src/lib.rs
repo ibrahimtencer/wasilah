@@ -269,6 +269,8 @@ impl Launcher {
                 SessionEffect::Quit => Some(Effect::Quit),
                 SessionEffect::Copy(text) => Some(Effect::Copy { text }),
                 SessionEffect::Paste => Some(Effect::Paste),
+                //the macOS and Windows apps open their preferences from their own menus
+                SessionEffect::Preferences => None,
                 SessionEffect::Notify(summary, body) => {
                     self.listener.notify(summary, body);
                     None

@@ -4,7 +4,7 @@ pub struct Action {
     pub label: &'static str,
 }
 
-pub const ACTIONS: [Action; 36] = [
+pub const ACTIONS: [Action; 37] = [
     Action { name: "activate", label: "Show or hide the launcher" },
     Action { name: "go", label: "Run the selected result" },
     Action { name: "go-without-hide", label: "Run the selected result and stay open" },
@@ -40,6 +40,7 @@ pub const ACTIONS: [Action; 36] = [
     Action { name: "paste", label: "Paste" },
     Action { name: "history-prev", label: "Show the previous query" },
     Action { name: "history-next", label: "Show the next query" },
+    Action { name: "preferences", label: "Open the preferences" },
     Action { name: "exit", label: "Quit" },
 ];
 
@@ -50,6 +51,7 @@ pub fn names() -> Vec<&'static str> {
 pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str)> {
     //combinations in the keymap file's syntax with the - separator
     let command = |mac_key: &'static str, other: &'static str| if mac { mac_key } else { other };
+    let linux = !(mac || windows);
     vec![
         (if mac || windows { "alt-space" } else { "ctrl-space" }, "activate"),
         ("enter", "go"),
@@ -92,6 +94,9 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
         ("shift-down", "history-next"),
         (command("cmd-q", "ctrl-q"), "exit"),
     ]
+    .into_iter()
+    .chain(linux.then_some(("ctrl-,", "preferences")))
+    .collect()
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::world::World;
 pub enum Effect {
     Hide,
     Quit,
+    Preferences,
     Copy(String),
     //read the clipboard and pass its text to type_text
     Paste,
@@ -283,6 +284,7 @@ impl Session {
         match action {
             "activate" => vec![Effect::Hide],
             "exit" => vec![Effect::Quit],
+            "preferences" => vec![Effect::Preferences],
             "go" => self.go(true),
             "go-without-hide" => self.go(false),
             "execute" if !self.query.trim().is_empty() && self.renaming.is_none() => {
@@ -427,7 +429,7 @@ mod tests {
         assert!(session.list_open);
         session.run("clear");
         assert_eq!((session.list_open, session.query.as_str()), (false, ""));
-        assert_eq!(session.run("clear"), vec![Effect::Hide]);
+        assert_eq!(session.run("clear"), vec![Effect::Hide]);        assert_eq!(session.run("preferences"), vec![Effect::Preferences]);
     }
 
     #[test]

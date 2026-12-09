@@ -188,6 +188,9 @@ impl Session {
             (Some(problem), _) => vec![Effect::Notify("That did not work".to_string(), problem)],
             (None, Some(path)) => {
                 self.renaming = Some(path);
+                self.list_open = false;
+                self.results = vec![];
+                self.select(0);
                 self.set_query(String::new())
             }
             (None, None) => outcome.copy.map(Effect::Copy).into_iter().chain(hide.then_some(Effect::Hide)).collect(),

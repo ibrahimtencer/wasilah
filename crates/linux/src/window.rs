@@ -241,7 +241,7 @@ impl Launcher {
         widgets.list.set_visible(view.rows.as_ref().is_some_and(|rows| !rows.is_empty()));
         [(&widgets.status, &view.status), (&widgets.footer, &view.footer)].iter().for_each(|(label, text)| {
             label.set_text(text);
-            label.set_visible(!text.is_empty());
+            label.set_visible(view.rows.is_some() && !text.is_empty());
         });
         let color = widgets.panel.color();
         if 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue() > 0.6 { widgets.window.add_css_class("dark") } else { widgets.window.remove_css_class("dark") };
@@ -732,6 +732,11 @@ impl Component for Launcher {
             Msg::Resized(width, height) => {
                 self.surface_size = (width, height);
                 self.reshape(widgets);
+                //a size change that crossed a newer request leaves the window too big, so it is asked again
+                if !self.layer && height > self.panel_height(widgets) + 2 * self.margin() {
+                    let window = widgets.window.clone();
+                    glib::idle_add_local_once(move || window.queue_resize());
+                }
             }
             Msg::Settle => {
                 if self.shown {

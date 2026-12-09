@@ -16,13 +16,13 @@ pub fn is_calculation(query: &Query, _: &World) -> bool {
 }
 
 pub fn calculator(query: &Query, _: &World) -> Vec<Item> {
-    //qalc answers arithmetic, functions, constants, and unit conversions, with exact integers and at most ten decimals; in plain arithmetic a comma is a decimal point
+    //qalc answers arithmetic, functions, constants, and unit conversions, with exact integers, at most ten decimals, and one unit rather than a mix such as 1 h + 30 min; in plain arithmetic a comma is a decimal point, and qalc's Unicode minus becomes a hyphen
     let arithmetic = query::arithmetic(query.text);
     let typed = arithmetic.clone().unwrap_or_else(|| query.text.to_string());
     let expression = if typed.contains(char::is_alphabetic) { typed.trim().to_string() } else { typed.trim().replace(',', ".") };
     let unspaced = |text: &str| text.split_whitespace().collect::<String>();
-    let answer = output("qalc", &["-t", "-s", "unicode off", "-s", "precision 30", "-s", "max decimals 10", &expression], "", &[], Duration::from_secs(2))
-        .map(|printed| printed.trim().to_string())
+    let answer = output("qalc", &["-t", "-s", "precision 30", "-s", "max decimals 10", "-s", "autoconversion none", &expression], "", &[], Duration::from_secs(2))
+        .map(|printed| printed.trim().replace('\u{2212}', "-"))
         .filter(|answer| !answer.is_empty() && (query::forced(query.text).is_some() || unspaced(answer) != unspaced(&expression)) && !answer.contains("error") && !answer.contains("warning") && !answer.contains('\n'));
     let rank = if arithmetic.is_some() { 2500 } else { 650 };
     answer.into_iter().map(|answer| plain("calculator", "calculator".to_string(), answer.clone(), &format!("{expression} = {answer}"), "accessories-calculator", rank, Target::Text(answer))).collect()
@@ -97,5 +97,7 @@ mod tests {
         assert_eq!(answer("=pi+3").as_deref(), Some("6.1415926536"));
         assert_eq!(answer("=42").as_deref(), Some("42"));
         assert_eq!(answer("2x"), None);
+        assert_eq!(answer("1 h + 30 min").as_deref(), Some("90 min"));
+        assert_eq!(answer("-3 km to m").as_deref(), Some("-3000 m"));
     }
 }

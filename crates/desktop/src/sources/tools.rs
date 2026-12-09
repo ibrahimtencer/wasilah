@@ -10,14 +10,19 @@ use crate::item::{Item, Target};
 use crate::process::output;
 use crate::world::World;
 
-pub fn is_arithmetic(query: &Query, _: &World) -> bool {
-    query::arithmetic(query.text).is_some()
+fn worded(query: &Query) -> bool {
+    query::forced(query.text).is_some_and(|text| text.contains(char::is_alphabetic))
+}
+
+pub fn is_arithmetic(query: &Query, world: &World) -> bool {
+    //words after an equals sign go to qalc where it can take them, since bc reads unknown names as zero
+    query::arithmetic(query.text).is_some() && !(worded(query) && world.enabled("units"))
 }
 
 pub fn is_conversion(query: &Query, world: &World) -> bool {
-    //a mix of digits and letters that no other calculating source takes
+    //words after an equals sign, or a mix of digits and letters that no other calculating source takes
     let has = |test: fn(char) -> bool| query.text.chars().any(test);
-    has(|c| c.is_ascii_digit()) && has(char::is_alphabetic) && !is_arithmetic(query, world) && !query::dice(query.text) && query::location(query.text, "").is_none()
+    worded(query) || query::forced(query.text).is_none() && has(|c| c.is_ascii_digit()) && has(char::is_alphabetic) && !is_arithmetic(query, world) && !query::dice(query.text) && query::location(query.text, "").is_none()
 }
 
 fn tidy(number: &str) -> String {
@@ -33,7 +38,8 @@ fn tidy(number: &str) -> String {
 
 fn with_bc(expression: &str) -> Option<String> {
     let scale = if expression.contains('%') { 0 } else { 10 };
-    let printed = output("bc", &["-l"], &format!("scale={scale}\n{}\n", expression.replace(',', ".")), &[("BC_LINE_LENGTH", "0")], Duration::from_secs(1))?;
+    //pi and e are worked out at bc's default scale and cut to ten decimals, so they neither lose digits nor add more than other answers have
+    let printed = output("bc", &["-l"], &format!("pi=4*a(1)\ne=e(1)\nscale=10\npi=pi/1\ne=e/1\nscale={scale}\n{}\n", expression.replace(',', ".")), &[("BC_LINE_LENGTH", "0")], Duration::from_secs(1))?;
     printed.lines().last().filter(|line| !line.is_empty()).map(|line| tidy(line.trim()))
 }
 
@@ -47,7 +53,7 @@ pub fn calculator(query: &Query, _: &World) -> Vec<Item> {
 }
 
 pub fn units(query: &Query, _: &World) -> Vec<Item> {
-    let text = query.text.trim();
+    let text = query::forced(query.text).unwrap_or(query.text).trim();
     let answer = output("qalc", &["-t", text], "", &[], Duration::from_secs(2)).map(|printed| printed.trim().to_string()).filter(|answer| !answer.is_empty() && answer != text && !answer.contains("error") && !answer.contains("warning") && !answer.contains('\n'));
     answer.into_iter().map(|answer| plain("units", "units".to_string(), answer.clone(), &format!("{text} = {answer}"), "accessories-calculator", 650, Target::Text(answer))).collect()
 }

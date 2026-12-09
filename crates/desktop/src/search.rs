@@ -16,8 +16,9 @@ fn query<'a>(text: &'a str, world: &World, now: i64) -> Query<'a> {
 }
 
 fn runs(source: &Source, query: &Query, world: &World) -> bool {
-    //a leading colon asks for emoji and symbols alone
-    !query.text.trim().is_empty() && world.enabled(source.plugin) && (source.plugin == "symbols") == symbols::wanted(query.text).is_some()
+    //a leading colon asks for emoji and symbols alone, and a leading equals sign for the calculator alone
+    let only = symbols::wanted(query.text).map(|_| "symbols").or_else(|| wasilah_core::query::forced(query.text).map(|_| "calculator"));
+    !query.text.trim().is_empty() && world.enabled(source.plugin) && only.map_or(source.plugin != "symbols", |plugin| source.plugin == plugin)
 }
 
 pub fn merge(shown: Vec<Item>, added: Vec<Item>) -> Vec<Item> {
@@ -118,6 +119,13 @@ mod tests {
     fn a_leading_colon_searches_emoji_and_symbols_alone() {
         assert!(fast(":fi", &world(), 0).iter().all(|item| item.plugin == "symbols"));
         assert!(fast("fi", &world(), 0).iter().all(|item| item.plugin != "symbols"));
+    }
+
+    #[test]
+    fn a_leading_equals_sign_runs_the_calculator_alone() {
+        assert_eq!(fast("=files", &world(), 0), vec![]);
+        assert_eq!(slow("=42", &world(), 0, |_| ()), 1);
+        assert_eq!(slow("42", &world(), 0, |_| ()), 0);
     }
 
     #[test]

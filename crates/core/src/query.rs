@@ -15,13 +15,20 @@ pub enum Moment {
 
 const OPERATORS: [char; 6] = ['+', '-', '*', '/', '^', '%'];
 
+pub fn forced(query: &str) -> Option<&str> {
+    //the expression after a leading equals sign, which asks for the calculator alone
+    query.trim_start().strip_prefix('=')
+}
+
 pub fn arithmetic(query: &str) -> Option<String> {
-    //returns the expression to evaluate when the query looks like arithmetic, without a dangling operator and with parentheses closed
+    //returns the expression to evaluate when the query looks like arithmetic or starts with an equals sign, without a dangling operator and with parentheses closed
+    let text = forced(query).unwrap_or(query);
     let allowed = |c: char| c.is_ascii_digit() || c.is_whitespace() || OPERATORS.contains(&c) || "().,".contains(c);
-    let complete = query.trim_end_matches(|c: char| c.is_whitespace() || OPERATORS.contains(&c) || c == '(');
+    let complete = text.trim_end_matches(|c: char| c.is_whitespace() || OPERATORS.contains(&c) || c == '(');
     let open = complete.matches('(').count().checked_sub(complete.matches(')').count())?;
-    let computes = query.trim_start().trim_start_matches(['-', '+', '(']).contains(|c: char| OPERATORS.contains(&c) || c == '(');
-    (query.chars().all(allowed) && computes && complete.contains(|c: char| c.is_ascii_digit())).then(|| format!("{complete}{}", ")".repeat(open)))
+    let computes = text.trim_start().trim_start_matches(['-', '+', '(']).contains(|c: char| OPERATORS.contains(&c) || c == '(');
+    let looks = text.chars().all(allowed) && computes && complete.contains(|c: char| c.is_ascii_digit());
+    (looks || forced(query).is_some() && !complete.trim().is_empty()).then(|| format!("{complete}{}", ")".repeat(open)))
 }
 
 fn digits(text: &str) -> &str {
@@ -166,6 +173,17 @@ mod tests {
         assert_eq!(arithmetic("2+x"), None);
         assert_eq!(arithmetic("+"), None);
         assert_eq!(arithmetic("1)+2"), None);
+    }
+
+    #[test]
+    fn a_leading_equals_sign_forces_arithmetic() {
+        assert_eq!(arithmetic("=42"), Some("42".into()));
+        assert_eq!(arithmetic(" = -5"), Some(" -5".into()));
+        assert_eq!(arithmetic("=sqrt(2"), Some("sqrt(2)".into()));
+        assert_eq!(arithmetic("=2+"), Some("2".into()));
+        assert_eq!(arithmetic("="), None);
+        assert_eq!(arithmetic("= +"), None);
+        assert_eq!(arithmetic("2=2"), None);
     }
 
     #[test]

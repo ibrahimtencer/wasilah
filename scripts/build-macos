@@ -1,0 +1,32 @@
+#!/bin/sh
+#Builds the Mac app from Linux: the bridge as a static library for Apple silicon, the Swift bindings, the Swift package built with the darwin Swift SDK, and the .app bundle, zipped.
+#Needs: WASILAH_MACOS_SDK pointing at a macOS SDK (MacOSX.sdk), rustup target aarch64-apple-darwin, a Linux Swift toolchain with the darwin Swift SDK (arm64-apple-macosx), and clang and lld.
+set -eu
+. "$(dirname "$0")/common.sh"
+: "${WASILAH_MACOS_SDK:?set WASILAH_MACOS_SDK to the MacOSX.sdk folder}"
+work="$build/macos"
+trim "$work/swiftpm" "$work/Wasilah.app"
+host_bindings
+SDKROOT="$WASILAH_MACOS_SDK" "$repo/scripts/cargo" build --release -p wasilah-bridge --lib --target aarch64-apple-darwin
+mkdir -p "$work/lib"
+cp "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/libwasilah_bridge.a" "$work/lib/"
+
+#the package is built from a copy beside the generated files, so the source tree stays clean
+rm -rf "$work/package"
+mkdir -p "$work/package/Generated/ffi" "$work/package/Sources"
+cp "$repo/macos/Package.swift" "$work/package/"
+cp -R "$repo/macos/Sources/Wasilah" "$work/package/Sources/"
+cp "$build/bindings/swift/wasilah_bridge.swift" "$work/package/Sources/Wasilah/"
+cp "$build/bindings/swift/wasilah_bridgeFFI.h" "$work/package/Generated/ffi/"
+cp "$build/bindings/swift/wasilah_bridgeFFI.modulemap" "$work/package/Generated/ffi/module.modulemap"
+WASILAH_BRIDGE_LIB="$work/lib" swift build -c release --package-path "$work/package" --scratch-path "$work/swiftpm" --swift-sdk arm64-apple-macosx --build-system native
+
+app="$work/Wasilah.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$work/swiftpm/arm64-apple-macosx/release/Wasilah" "$app/Contents/MacOS/"
+cp "$repo/macos/Info.plist" "$app/Contents/"
+python3 -I "$repo/scripts/icns.py" "$app/Contents/Resources/Wasilah.icns"
+rm -f "$work/Wasilah-macos-arm64.zip"
+(cd "$work" && python3 -I -m zipfile -c Wasilah-macos-arm64.zip Wasilah.app)
+echo "$work/Wasilah-macos-arm64.zip"

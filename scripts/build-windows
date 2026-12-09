@@ -1,0 +1,19 @@
+#!/bin/sh
+#Builds the Windows app from Linux: the bridge DLL with cargo-xwin (or MinGW with WASILAH_WINDOWS_TOOLCHAIN=gnu), the C# bindings, then a self-contained WPF publish, zipped.
+#Needs: rustup target x86_64-pc-windows-msvc, cargo-xwin, uniffi-bindgen-cs v0.12.1+v0.32.2, and the .NET 10 SDK.
+set -eu
+. "$(dirname "$0")/common.sh"
+trim "$build/dotnet" "$build/windows/publish"
+host_bindings
+mkdir -p "$build/windows/native"
+if [ "${WASILAH_WINDOWS_TOOLCHAIN:-msvc}" = gnu ]; then
+  "$repo/scripts/cargo" build --release -p wasilah-bridge --lib --target x86_64-pc-windows-gnu
+  cp "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/wasilah_bridge.dll" "$build/windows/native/"
+else
+  XWIN_CACHE_DIR="${XWIN_CACHE_DIR:-$build/xwin}" "$repo/scripts/cargo" xwin build --release -p wasilah-bridge --lib --target x86_64-pc-windows-msvc
+  cp "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/wasilah_bridge.dll" "$build/windows/native/"
+fi
+dotnet publish "$repo/windows/Wasilah.csproj" -c Release -o "$build/windows/publish" --artifacts-path "$build/dotnet" -p:WasilahBuild="$build"
+rm -f "$build/windows/Wasilah-windows-x64.zip"
+(cd "$build/windows/publish" && python3 -I -m zipfile -c "$build/windows/Wasilah-windows-x64.zip" .)
+echo "$build/windows/Wasilah-windows-x64.zip"

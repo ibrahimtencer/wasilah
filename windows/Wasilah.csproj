@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Wasilah</AssemblyName>
+    <RootNamespace>Wasilah</RootNamespace>
+    <!-- the generated bindings and the bridge DLL live in the build folder, never in the repo -->
+    <WasilahBuild Condition="'$(WasilahBuild)' == ''">$(WASILAH_BUILD_DIR)</WasilahBuild>
+    <WasilahBuild Condition="'$(WasilahBuild)' == ''">$(LOCALAPPDATA)\wasilah\build</WasilahBuild>
+    <WasilahBindings Condition="'$(WasilahBindings)' == ''">$(WasilahBuild)/bindings/cs</WasilahBindings>
+    <WasilahNative Condition="'$(WasilahNative)' == ''">$(WasilahBuild)/windows/native</WasilahNative>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(WasilahBindings)/wasilah_bridge.cs" Link="Generated/wasilah_bridge.cs" />
+    <None Include="$(WasilahNative)/wasilah_bridge.dll" Link="wasilah_bridge.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

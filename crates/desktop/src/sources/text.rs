@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use wasilah_core::matching::{match_name, match_text};
 
 use super::{Query, best, plain, rank};
@@ -26,11 +28,21 @@ pub fn clipboard(query: &Query, world: &World) -> Vec<Item> {
     best(found.collect(), 20)
 }
 
+fn snippet_files(folder: &Path, depth: usize) -> Vec<PathBuf> {
+    //lists .txt and extensionless files under a folder and its subfolders, skipping hidden ones; the depth limit guards against symlink loops
+    let paths = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')));
+    paths.flat_map(|path| match path.is_dir() {
+        true if depth > 0 => snippet_files(&path, depth - 1),
+        _ if path.is_file() && path.extension().map_or(true, |extension| extension == "txt") => vec![path],
+        _ => vec![],
+    }).collect()
+}
+
 pub fn snippets(query: &Query, world: &World) -> Vec<Item> {
-    //matches a snippet by its name, or else by its contents
-    let files = std::fs::read_dir(world.paths.snippets()).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.extension().map_or(true, |extension| extension == "txt") && path.is_file() && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')));
-    let found = files.filter_map(|path| {
-        let name = path.file_stem()?.to_string_lossy().into_owned();
+    //matches a snippet by its path within the snippets folder, or else by its contents
+    let root = world.paths.snippets();
+    let found = snippet_files(&root, 8).into_iter().filter_map(|path| {
+        let name = path.strip_prefix(&root).ok()?.with_extension("").components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         let id = format!("snippet:{name}");
         let named = match_name(query.text, &name, &query.options);
         let (found, penalty) = named.clone().map(|found| (found, 10)).or_else(|| match_text(query.text, &std::fs::read_to_string(&path).ok()?).map(|found| (found, 150)))?;
@@ -60,5 +72,16 @@ mod tests {
         assert_eq!(with_copied(&added, "3")[..2], ["3".to_string(), "new".to_string()]);
         assert_eq!(with_copied(&added, &"x".repeat(CLIPBOARD_LONGEST + 1)), added);
         assert_eq!(with_copied(&added, "  "), added);
+    }
+
+    #[test]
+    fn snippet_files_include_txt_and_extensionless_files_in_subfolders_but_not_hidden_ones() {
+        let root = std::env::temp_dir().join(format!("wasilah-snippets-{}", std::process::id()));
+        ["work", ".hidden"].iter().for_each(|folder| std::fs::create_dir_all(root.join(folder)).unwrap());
+        ["a.txt", "b", "c.md", ".d", "work/e", ".hidden/f.txt"].iter().for_each(|file| std::fs::write(root.join(file), "x").unwrap());
+        let mut found: Vec<PathBuf> = snippet_files(&root, 8).into_iter().map(|path| path.strip_prefix(&root).unwrap().to_path_buf()).collect();
+        found.sort();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, ["a.txt", "b", "work/e"].map(PathBuf::from));
     }
 }

@@ -105,13 +105,11 @@ pub fn recent_files() -> Vec<PathBuf> {
 }
 
 pub fn notify(summary: &str, body: &str) {
-    //shows a desktop notification, and prints it when no notification service answers
+    //prints the message to stderr and shows it as a desktop notification
+    eprintln!("wasilah: {summary}: {body}");
     let hints: HashMap<String, gio::glib::Variant> = HashMap::new();
     let message = ("Wasilah", 0u32, "", summary, body, Vec::<String>::new(), hints, -1i32).to_variant();
-    let sent = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|bus| bus.call_sync(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", Some(&message), None, gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE));
-    if sent.is_err() {
-        eprintln!("wasilah: {summary}: {body}");
-    }
+    let _ = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|bus| bus.call_sync(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", Some(&message), None, gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE));
 }
 
 pub fn system_actions() -> Vec<SystemAction> {

@@ -137,7 +137,7 @@ impl Session {
 
     pub fn timeout(&mut self, generation: u64) {
         //shows what has arrived when slow sources took too long
-        if let Some(held) = self.waiting.take().filter(|_| generation == self.generation) {
+        if generation == self.generation && let Some(held) = self.waiting.take() {
             self.show(held, false);
         }
     }
@@ -413,6 +413,10 @@ mod tests {
         assert_eq!((session.pending, session.results.len()), (1, 12));
         session.run("next_match");
         session.run("next_match");
+        session.waiting = Some(extra("held"));
+        session.timeout(session.generation - 1);
+        assert_eq!(session.waiting.as_ref().map(|held| held[0].title.as_str()), Some("held"));
+        session.waiting = None;
         session.deliver(session.generation, extra("late"));
         assert_eq!((session.pending, session.results[0].title.as_str(), session.results[session.selected].title.as_str()), (0, "late", "Tool 02"));
     }

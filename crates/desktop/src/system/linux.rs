@@ -44,7 +44,7 @@ pub fn executables() -> Vec<String> {
         .iter()
         .filter_map(|folder| std::fs::read_dir(folder).ok())
         .flat_map(|entries| entries.flatten())
-        .filter(|entry| entry.metadata().is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0))
+        .filter(|entry| std::fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
     names.sort();

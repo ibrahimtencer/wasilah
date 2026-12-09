@@ -9,6 +9,7 @@ pub const LOGIN: &str = "Start Wasilah when you log in";
 pub const SHOW_ON_STARTUP: &str = "Show the window when Wasilah starts";
 pub const SETTINGS_WINDOW: &str = "Open this window for Preferences, instead of the settings file";
 pub const AUTO_SHOW_LIST: &str = "Open the result list as you type";
+pub const WRAP_AROUND: &str = "Wrap around from the last result to the first";
 pub const FUZZY: &str = "Match letters anywhere in a name, in order (fuzzy matching)";
 pub const INITIALS: &str = "Match the first letters of words (initials)";
 pub const SHORTCUTS: &str = "Shortcuts";

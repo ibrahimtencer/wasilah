@@ -38,6 +38,9 @@ extended-info = true
 #Whether the result list opens as soon as you type. When false, it opens when you press Down.
 auto-show-list = false
 
+#Whether moving down from the last result goes to the first, and up from the first goes to the last.
+wrap-around = true
+
 #Whether letters anywhere in a name can match, in order, so "ffx" finds Firefox.
 fuzzy-matching = true
 

@@ -111,7 +111,7 @@ fn general(context: &Rc<Context>, shortcuts: &gtk::Box) -> gtk::ScrolledWindow {
             system::notify(copy::LOGIN_NOT_CHANGED, &wasilah_desktop::files::message(&problem));
         }
     }));
-    [(copy::SHOW_ON_STARTUP, "show-on-startup"), (copy::SETTINGS_WINDOW, "settings-window"), (copy::AUTO_SHOW_LIST, "auto-show-list"), (copy::FUZZY, "fuzzy-matching"), (copy::INITIALS, "initial-matching")].iter().for_each(|(text, key)| page.append(&setting_check(context, text, key)));
+    [(copy::SHOW_ON_STARTUP, "show-on-startup"), (copy::SETTINGS_WINDOW, "settings-window"), (copy::AUTO_SHOW_LIST, "auto-show-list"), (copy::WRAP_AROUND, "wrap-around"), (copy::FUZZY, "fuzzy-matching"), (copy::INITIALS, "initial-matching")].iter().for_each(|(text, key)| page.append(&setting_check(context, text, key)));
     page.append(&heading(copy::SHORTCUTS));
     page.append(&gtk::Label::builder().label(copy::SHORTCUTS_HELP).xalign(0.0).wrap(true).build());
     page.append(shortcuts);

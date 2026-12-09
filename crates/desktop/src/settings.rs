@@ -27,6 +27,7 @@ pub struct Settings {
     pub cursor_blink: bool,
     pub extended_info: bool,
     pub auto_show_list: bool,
+    pub wrap_around: bool,
     pub fuzzy_matching: bool,
     pub initial_matching: bool,
     pub results_per_page: usize,
@@ -70,6 +71,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         cursor_blink: flag("cursor-blink"),
         extended_info: flag("extended-info"),
         auto_show_list: flag("auto-show-list"),
+        wrap_around: flag("wrap-around"),
         fuzzy_matching: flag("fuzzy-matching"),
         initial_matching: flag("initial-matching"),
         results_per_page: number("results-per-page").clamp(1, 50) as usize,
@@ -156,7 +158,7 @@ mod tests {
         assert_eq!(settings.results_per_page, 5);
         assert_eq!(settings.result_timeout, 120);
         assert_eq!(settings.position_x, "50%");
-        assert!(settings.fuzzy_matching && settings.directory_home_only && !settings.auto_show_list);
+        assert!(settings.fuzzy_matching && settings.directory_home_only && !settings.auto_show_list && settings.wrap_around);
         assert_eq!(settings.file_index.max_entries, 20000);
         assert_eq!(settings.keymap_separator, '-');
     }

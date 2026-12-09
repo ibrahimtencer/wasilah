@@ -278,6 +278,7 @@ impl Session {
     pub fn run(&mut self, action: &str) -> Vec<Effect> {
         //carries out one of the keymap's actions
         let last = self.results.len().saturating_sub(1);
+        let wrap = self.world.settings.wrap_around;
         let cycle = self.choices.len().max(1);
         match action {
             "activate" => vec![Effect::Hide],
@@ -302,7 +303,9 @@ impl Session {
             }
             "next-match" | "prev-match" | "first-match" | "last-match" | "next-match-page" | "prev-match-page" => {
                 self.select(match action {
+                    "next-match" if wrap && self.selected >= last => 0,
                     "next-match" => (self.selected + 1).min(last),
+                    "prev-match" if wrap && self.selected == 0 => last,
                     "prev-match" => self.selected.saturating_sub(1),
                     "first-match" => 0,
                     "last-match" => last,
@@ -438,10 +441,30 @@ mod tests {
         assert_eq!(titles(&session.view()), ["Tool 03", "Tool 04", "Tool 05", "Tool 06", "Tool 07"]);
         session.run("last-match");
         assert_eq!((session.selected, titles(&session.view())[4].as_str()), (11, "Tool 12"));
-        session.run("next-match");
+        session.run("next-match-page");
         assert_eq!(session.selected, 11);
         session.run("first-match");
         assert_eq!((session.selected, session.top), (0, 0));
+    }
+
+    #[test]
+    fn moving_past_either_end_wraps_unless_turned_off() {
+        let mut session = session(Settings::default(), "wrap");
+        session.type_text("tool");
+        session.run("next-match");
+        session.run("prev-match");
+        assert_eq!((session.selected, titles(&session.view())[4].as_str()), (11, "Tool 12"));
+        session.run("next-match");
+        assert_eq!((session.selected, session.top), (0, 0));
+        let mut clamped = self::session(Settings { wrap_around: false, ..Settings::default() }, "nowrap");
+        clamped.type_text("tool");
+        ["next-match", "prev-match"].iter().for_each(|action| {
+            clamped.run(action);
+        });
+        assert_eq!(clamped.selected, 0);
+        clamped.run("last-match");
+        clamped.run("next-match");
+        assert_eq!(clamped.selected, 11);
     }
 
     #[test]

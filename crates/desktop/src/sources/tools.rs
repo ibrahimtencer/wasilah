@@ -19,7 +19,7 @@ pub fn calculator(query: &Query, _: &World) -> Vec<Item> {
     //qalc answers arithmetic, functions, constants, and unit conversions, with exact integers, at most ten decimals, and one unit rather than a mix such as 1 h + 30 min; in plain arithmetic a comma is a decimal point, and qalc's Unicode minus becomes a hyphen
     let arithmetic = query::arithmetic(query.text);
     let typed = arithmetic.clone().unwrap_or_else(|| query.text.to_string());
-    let expression = if typed.contains(char::is_alphabetic) { typed.trim().to_string() } else { typed.trim().replace(',', ".") };
+    let expression = if typed.contains(char::is_alphabetic) { query::temperature(&typed).unwrap_or_else(|| typed.trim().to_string()) } else { typed.trim().replace(',', ".") };
     let unspaced = |text: &str| text.split_whitespace().collect::<String>();
     let answer = output("qalc", &["-t", "-s", "precision 30", "-s", "max decimals 10", "-s", "autoconversion none", &expression], "", &[], Duration::from_secs(2))
         .map(|printed| printed.trim().replace('\u{2212}', "-"))
@@ -99,5 +99,6 @@ mod tests {
         assert_eq!(answer("2x"), None);
         assert_eq!(answer("1 h + 30 min").as_deref(), Some("90 min"));
         assert_eq!(answer("-3 km to m").as_deref(), Some("-3000 m"));
+        assert_eq!(answer("100 C to F").as_deref(), Some("212 \u{b0}F"));
     }
 }

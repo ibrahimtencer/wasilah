@@ -58,6 +58,23 @@ pub fn dice(query: &str) -> bool {
     !rolls.is_empty() && rolls.iter().all(|roll| one_roll(&roll.to_lowercase()))
 }
 
+pub fn temperature(query: &str) -> Option<String> {
+    //rewrites a conversion between C, F, and K, such as 100 C to f or 100F in C, into degrees, which qalc would otherwise read as coulombs and farads
+    let degrees = |unit: &str| match unit.trim_start_matches('\u{b0}').to_lowercase().as_str() {
+        "c" => Some("\u{b0}C"),
+        "f" => Some("\u{b0}F"),
+        "k" => Some("K"),
+        _ => None,
+    };
+    let text = query.trim();
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit() || "+-.,".contains(c));
+    let amount = &text[..text.len() - rest.len()];
+    match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
+        [from, word @ ("to" | "in" | "->"), to] if amount.contains(|c: char| c.is_ascii_digit()) => Some(format!("{amount} {} {word} {}", degrees(from)?, degrees(to)?)),
+        _ => None,
+    }
+}
+
 pub fn timestamp(query: &str) -> Option<i64> {
     //a 9 to 11 digit number reads as Unix seconds
     let text = query.trim();
@@ -198,6 +215,16 @@ mod tests {
         assert!(!dice("x3d6"));
         assert!(!dice("date"));
         assert!(!dice(""));
+    }
+
+    #[test]
+    fn temperature_letters_become_degrees() {
+        assert_eq!(temperature("100 C to F"), Some("100 \u{b0}C to \u{b0}F".into()));
+        assert_eq!(temperature("-40f in c"), Some("-40 \u{b0}F in \u{b0}C".into()));
+        assert_eq!(temperature("300 K to \u{b0}C"), Some("300 K to \u{b0}C".into()));
+        assert_eq!(temperature("5 C to mC"), None);
+        assert_eq!(temperature("C to F"), None);
+        assert_eq!(temperature("100 C"), None);
     }
 
     #[test]

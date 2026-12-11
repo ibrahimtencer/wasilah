@@ -169,7 +169,8 @@ pub fn perform(item: &Item, act: &Act, world: &World) -> Outcome {
         (Target::Text(text), _) => copied(text.clone()),
         (Target::Character(text), _) => Outcome { copy: Some(text.clone()), ..used },
         (Target::Snippet(path), _) => match std::fs::read_to_string(path) {
-            Ok(text) => copied(text),
+            //drops the line ending that editors put at the end of a file
+            Ok(text) => copied(text.strip_suffix('\n').map_or(text.as_str(), |line| line.strip_suffix('\r').unwrap_or(line)).to_string()),
             Err(error) => Outcome { failed: Some(crate::files::message(&error)), ..Outcome::default() },
         },
         (Target::Password(name), _) => {
@@ -213,5 +214,21 @@ mod tests {
     #[test]
     fn search_text_is_percent_encoded() {
         assert_eq!(encoded("a b&c/é"), "a%20b%26c%2F%C3%A9");
+    }
+
+    #[test]
+    fn a_snippet_is_copied_without_the_final_line_ending() {
+        let root = std::env::temp_dir().join(format!("wasilah-snippet-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let copy = |contents: &str| {
+            let path = root.join("snippet");
+            std::fs::write(&path, contents).unwrap();
+            perform(&crate::sources::plain("snippets", "snippet:snippet".into(), "snippet".into(), "", "", 0, Target::Snippet(path)), &Act::Copy, &World::default()).copy
+        };
+        assert_eq!(copy("one\ntwo\n"), Some("one\ntwo".to_string()));
+        assert_eq!(copy("one\r\n"), Some("one".to_string()));
+        assert_eq!(copy("one\n\n"), Some("one\n".to_string()));
+        assert_eq!(copy("one"), Some("one".to_string()));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

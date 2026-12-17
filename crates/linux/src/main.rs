@@ -32,7 +32,7 @@ fn main() {
     if has("--help") || has("-h") {
         println!("{HELP}");
     } else if has("--version") {
-        println!("wasilah {}", env!("CARGO_PKG_VERSION"));
+        println!("wasilah {}", env!("WASILAH_VERSION"));
     } else if has("--default-settings") {
         print!("{}", wasilah_desktop::settings::DEFAULT_FILE);
     } else if has("--default-keymap") {

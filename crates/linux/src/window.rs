@@ -688,18 +688,18 @@ impl Component for Launcher {
         let store = watch::folders(&[wasilah_desktop::indexing::password_store(&paths.home)], true, move || changed.emit(Msg::Changed(Kind::Passwords)));
         let changed = sender.input_sender().clone();
         let recent = watch::folders(&[glib::user_data_dir()], false, move || changed.emit(Msg::Changed(Kind::Recent)));
+        let changed = sender.input_sender().clone();
+        let path = watch::folders(&system::path_folders(), false, move || changed.emit(Msg::Changed(Kind::Executables)));
         let executable = upgrade::executable();
         let changed = sender.input_sender().clone();
         let own = executable.as_ref().and_then(|executable| watch::folders(&watch::file_folders(&executable.path), false, move || changed.emit(Msg::ExecutableChanged)));
         let monitor = gio::AppInfoMonitor::get();
         let changed = sender.clone();
         monitor.connect_changed(move |_| changed.input(Msg::Changed(Kind::Apps)));
-        [(Kind::Executables, 300), (Kind::Bookmarks, 600)].iter().for_each(|(kind, seconds)| {
-            let (kind, timed) = (*kind, sender.clone());
-            glib::timeout_add_seconds_local(*seconds, move || {
-                timed.input(Msg::Reload(kind));
-                glib::ControlFlow::Continue
-            });
+        let timed = sender.clone();
+        glib::timeout_add_seconds_local(600, move || {
+            timed.input(Msg::Reload(Kind::Bookmarks));
+            glib::ControlFlow::Continue
         });
         loading::KINDS.iter().for_each(|kind| sender.input(Msg::Reload(*kind)));
 
@@ -727,7 +727,7 @@ impl Component for Launcher {
             syncing,
             rescan: None,
             theme: (gtk_settings.as_ref().and_then(|settings| settings.gtk_theme_name()), gtk_settings.as_ref().is_some_and(|settings| settings.is_gtk_application_prefer_dark_theme())),
-            _watchers: config.into_iter().chain(store).chain(recent).chain(own).collect(),
+            _watchers: config.into_iter().chain(store).chain(recent).chain(path).chain(own).collect(),
             index_watcher: None,
             preferences: None,
             executable,

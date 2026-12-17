@@ -36,11 +36,13 @@ pub fn applications() -> Vec<AppEntry> {
     gio::AppInfo::all().into_iter().filter_map(|info| info.downcast::<DesktopAppInfo>().ok()).map(|app| entry(&app)).filter(|entry| !entry.id.is_empty() && !entry.exec.is_empty()).collect()
 }
 
+pub fn path_folders() -> Vec<PathBuf> {
+    std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default()
+}
+
 pub fn executables() -> Vec<String> {
     //the names of every executable on PATH, sorted and without repeats
-    let mut names: Vec<String> = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
-        .unwrap_or_default()
+    let mut names: Vec<String> = path_folders()
         .iter()
         .filter_map(|folder| std::fs::read_dir(folder).ok())
         .flat_map(|entries| entries.flatten())

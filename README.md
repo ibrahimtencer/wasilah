@@ -22,7 +22,7 @@ The search, ranking, and behavior live in shared Rust code, with a native GTK 4 
 | File Index            | Finds files and folders by name inside folders you list                                  |
 | Recent Folders Search | Finds files by name in the folders of recently used documents                            |
 | Open Path             | Opens a path or web address you type                                                     |
-| Calculator            | Answers arithmetic, functions, and unit conversions (needs `qalc`)                       |
+| Calculator            | Answers arithmetic, functions, and unit conversions                                      |
 | Date and Time         | Offers the current date and time, and decodes Unix timestamps                            |
 | Dice                  | Rolls dice such as `3d6+2` (needs `rolldice`)                                            |
 | Clipboard History     | Remembers the last 50 texts copied during the session                                    |

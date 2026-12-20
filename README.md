@@ -1,6 +1,6 @@
 # Wasilah
 
-Wasilah is a keyboard launcher for Linux. A hotkey shows a small window with a text field; typing searches your applications, commands, files, and bookmarks, and plugins answer things like arithmetic, unit conversions, and dates as you type. Enter acts on the chosen result, and Tab picks another action for it, such as opening a file's folder.
+Wasilah is a launcher for Linux that works entirely from the keyboard. A hotkey shows a small window with a text field; typing searches your applications, commands, files, and bookmarks, and plugins answer things like arithmetic, unit conversions, and dates as you type. Enter acts on the chosen result, and Tab picks another action for it, such as opening a file's folder.
 
 The search, ranking, and behavior live in shared Rust code, with a native GTK 4 window on top. Windows (WPF) and macOS (AppKit) apps sit on the same shared code, but they have not been built or tested yet.
 

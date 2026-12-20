@@ -50,7 +50,7 @@ cargo install --locked --path crates/linux
 
 ### Setting a hotkey
 
-On X11, Wasilah grabs Ctrl+Space itself. Under Wayland on KDE, GNOME 48 or later, and Hyprland, it asks the desktop for the shortcut through the GlobalShortcuts portal. On other Wayland compositors, bind a key to run `wasilah`, which shows or hides the running window.
+The hotkey that shows and hides the window is the `activate` line in the keymap file, Ctrl+Space by default. On X11, Wasilah grabs that key itself, unless another program already holds it. Under Wayland on KDE, GNOME 48 or later, and Hyprland, it asks the desktop for the key through the GlobalShortcuts portal. On other Wayland compositors, bind a key to run `wasilah`, which shows or hides the running window.
 
 ## Configuration
 

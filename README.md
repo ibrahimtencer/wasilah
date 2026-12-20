@@ -50,7 +50,7 @@ cargo install --locked --path crates/linux
 
 ### Setting a hotkey
 
-Wasilah does not take a global hotkey itself. In your window manager or desktop's keyboard shortcut settings, bind a key to run `wasilah`: it starts the launcher, or shows or hides the window of the one already running.
+Wasilah does not bind a key to open it, so you need to bind one yourself in your window manager or desktop's keyboard shortcut settings. Have the key run `wasilah`, which starts the launcher, or shows or hides the window of the one already running.
 
 ## Configuration
 

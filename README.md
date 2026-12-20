@@ -36,7 +36,7 @@ Ctrl+S searches the web for the typed text with the engines listed in the settin
 
 ## Installing on Linux
 
-Wasilah needs Rust (2024 edition), GTK 4, and gtk4-layer-shell. The calculator needs libqalculate's `qalc`, and the dice and password plugins need `rolldice` and `pass`. On Arch Linux:
+Wasilah needs Rust (2024 edition), GTK 4, gtk4-layer-shell, and libqalculate's `qalc`, which does its calculating. The dice and password plugins also need `rolldice` and `pass`. On Arch Linux:
 
 ```sh
 sudo pacman -S rust gtk4 gtk4-layer-shell libqalculate pass

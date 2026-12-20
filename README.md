@@ -1,6 +1,6 @@
 # Wasilah
 
-Wasilah is a keyboard-driven launcher for Linux. A hotkey shows a small window with a text field; typing searches your applications, commands, files, and bookmarks, and plugins answer things like arithmetic, unit conversions, and dates as you type. Enter acts on the chosen result, and Tab picks another action for it, such as opening a file's folder.
+Wasilah is a keyboard launcher for Linux. A hotkey shows a small window with a text field; typing searches your applications, commands, files, and bookmarks, and plugins answer things like arithmetic, unit conversions, and dates as you type. Enter acts on the chosen result, and Tab picks another action for it, such as opening a file's folder.
 
 The search, ranking, and behavior live in shared Rust code, with a native GTK 4 window on top. Windows (WPF) and macOS (AppKit) apps sit on the same shared code, but they have not been built or tested yet.
 
@@ -14,23 +14,23 @@ The search, ranking, and behavior live in shared Rust code, with a native GTK 4 
 
 ## Plugins
 
-| Plugin | What it does |
-| --- | --- |
-| Applications | Starts installed applications, with their extra actions such as New Private Window |
-| Commands | Runs any program on your PATH, with arguments; Ctrl+Shift+X shows its output in a window |
-| Directories | Opens your user folders and the folders of recently used files |
-| File Index | Finds files and folders by name inside folders you list |
-| Recent Folders Search | Finds files by name in the folders of recently used documents |
-| Open Path | Opens a path or web address you type |
-| Calculator | Answers arithmetic, functions, and unit conversions (needs `qalc`) |
-| Date and Time | Offers the current date and time, and decodes Unix timestamps |
-| Dice | Rolls dice such as `3d6+2` (needs `rolldice`) |
-| Clipboard History | Remembers the last 50 texts copied during the session |
-| Snippets | Copies the text files in your snippets folder |
-| Emoji and Symbols | Copies emoji and symbols found by name after a colon, such as `:fire` |
-| Password Store | Copies passwords from [pass](https://www.passwordstore.org/) (needs `pass`) |
-| System | Locks the screen, logs out, suspends, restarts, and shuts down |
-| Bookmarks | Opens Firefox and Chrome bookmarks |
+| Plugin                | What it does                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| Applications          | Starts installed applications, with their extra actions such as New Private Window       |
+| Commands              | Runs any program on your PATH, with arguments; Ctrl+Shift+X shows its output in a window |
+| Directories           | Opens your user folders and the folders of recently used files                           |
+| File Index            | Finds files and folders by name inside folders you list                                  |
+| Recent Folders Search | Finds files by name in the folders of recently used documents                            |
+| Open Path             | Opens a path or web address you type                                                     |
+| Calculator            | Answers arithmetic, functions, and unit conversions (needs `qalc`)                       |
+| Date and Time         | Offers the current date and time, and decodes Unix timestamps                            |
+| Dice                  | Rolls dice such as `3d6+2` (needs `rolldice`)                                            |
+| Clipboard History     | Remembers the last 50 texts copied during the session                                    |
+| Snippets              | Copies the text files in your snippets folder                                            |
+| Emoji and Symbols     | Copies emoji and symbols found by name after a colon, such as `:fire`                    |
+| Password Store        | Copies passwords from [pass](https://www.passwordstore.org/) (needs `pass`)              |
+| System                | Locks the screen, logs out, suspends, restarts, and shuts down                           |
+| Bookmarks             | Opens Firefox and Chrome bookmarks                                                       |
 
 Ctrl+S searches the web for the typed text with the engines listed in the settings file.
 

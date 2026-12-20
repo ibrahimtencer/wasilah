@@ -46,8 +46,13 @@ pub const ACTIONS: [Action; 39] = [
     Action { name: "exit", label: "Quit" },
 ];
 
-pub fn names() -> Vec<&'static str> {
-    ACTIONS.iter().map(|action| action.name).collect()
+pub fn platform_actions(mac: bool, windows: bool) -> impl Iterator<Item = &'static Action> {
+    //Linux has no activate action: a key bound to the wasilah command shows and hides the window there
+    ACTIONS.iter().filter(move |action| mac || windows || action.name != "activate")
+}
+
+pub fn names(mac: bool, windows: bool) -> Vec<&'static str> {
+    platform_actions(mac, windows).map(|action| action.name).collect()
 }
 
 pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str)> {
@@ -55,7 +60,6 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
     let command = |mac_key: &'static str, other: &'static str| if mac { mac_key } else { other };
     let linux = !(mac || windows);
     vec![
-        (if mac || windows { "alt-space" } else { "ctrl-space" }, "activate"),
         ("enter", "go"),
         ("kp_enter", "go"),
         ("shift-enter", "go-without-hide"),
@@ -98,6 +102,7 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
         (command("cmd-q", "ctrl-q"), "exit"),
     ]
     .into_iter()
+    .chain((!linux).then_some(("alt-space", "activate")))
     .chain(linux.then_some(("ctrl-shift-x", "execute-with-output")))
     .chain(linux.then_some(("ctrl-,", "preferences")))
     .collect()
@@ -112,10 +117,16 @@ mod tests {
     fn every_default_key_reads_and_names_an_action() {
         [(false, false), (true, false), (false, true)].iter().for_each(|&(mac, windows)| {
             let defaults = default_keys(mac, windows);
-            let (keymap, warnings) = load("", &defaults, &names(), &Options::default());
+            let (keymap, warnings) = load("", &defaults, &names(mac, windows), &Options::default());
             assert_eq!(warnings, vec![]);
             assert_eq!(keymap.bindings.len(), defaults.len());
-            assert!(defaults.iter().all(|(_, action)| names().contains(action)));
+            assert!(defaults.iter().all(|(_, action)| names(mac, windows).contains(action)));
         });
+    }
+
+    #[test]
+    fn only_windows_and_mac_have_the_activate_action() {
+        assert!(!names(false, false).contains(&"activate"));
+        assert!(names(true, false).contains(&"activate") && names(false, true).contains(&"activate"));
     }
 }

@@ -35,7 +35,6 @@ pub const KEYMAP_UNREADABLE: &str = "Some shortcuts could not be read";
 pub const SETTINGS_MISTAKE: &str = "The settings file has a mistake";
 pub const SETTINGS_KEPT: &str = "{problem}\nThe settings in use stay as they were.";
 pub const SETTINGS_DEFAULT: &str = "{problem}\nThe default settings are in use.";
-pub const SHORTCUT_DESCRIPTION: &str = "Show or hide Wasilah";
 pub const TRAY_SHOW: &str = "Show Wasilah";
 pub const TRAY_QUIT: &str = "Quit Wasilah";
 pub const OUTPUT_RUNNING: &str = "Running… Escape closes the window and stops the command.";

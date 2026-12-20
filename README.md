@@ -50,7 +50,7 @@ cargo install --locked --path crates/linux
 
 ### Setting a hotkey
 
-The hotkey that shows and hides the window is whatever key the keymap binds to `activate`, Ctrl+Space by default. On X11, Wasilah grabs that key itself, unless another program already holds it. Under Wayland on KDE, GNOME 48 or later, and Hyprland, it asks the desktop for the key through the GlobalShortcuts portal. On other Wayland compositors, bind a key to run `wasilah`, which shows or hides the running window.
+Wasilah does not take a global hotkey itself. In your window manager or desktop's keyboard shortcut settings, bind a key to run `wasilah`: it starts the launcher, or shows or hides the window of the one already running.
 
 ## Configuration
 

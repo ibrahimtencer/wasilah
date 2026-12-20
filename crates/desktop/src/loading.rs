@@ -33,11 +33,15 @@ pub fn default_key_list() -> Vec<(&'static str, &'static str)> {
     default_keys(cfg!(target_os = "macos"), cfg!(windows))
 }
 
+pub fn action_names() -> Vec<&'static str> {
+    names(cfg!(target_os = "macos"), cfg!(windows))
+}
+
 fn platform_keymap_text(mac: bool, windows: bool) -> String {
     //every action with its default keys on a platform, written as a keymap file
     let options = Options { mac, ..Options::default() };
-    let (keymap, _) = keymap::load("", &default_keys(mac, windows), &names(), &options);
-    keymap::export(&keymap, &names(), &options)
+    let (keymap, _) = keymap::load("", &default_keys(mac, windows), &names(mac, windows), &options);
+    keymap::export(&keymap, &names(mac, windows), &options)
 }
 
 pub fn default_keymap_text() -> String {
@@ -45,7 +49,7 @@ pub fn default_keymap_text() -> String {
 }
 
 pub fn read_keymap(paths: &Paths, options: &Options) -> (Keymap, Vec<Warning>) {
-    keymap::load(&files::read(&paths.keymap()).unwrap_or_default(), &default_key_list(), &names(), options)
+    keymap::load(&files::read(&paths.keymap()).unwrap_or_default(), &default_key_list(), &action_names(), options)
 }
 
 pub fn check_keymap(paths: &Paths, platform_name: fn(&str) -> Option<Key>) -> Result<String, String> {
@@ -57,7 +61,7 @@ pub fn check_keymap(paths: &Paths, platform_name: fn(&str) -> Option<Key>) -> Re
     match std::fs::read_to_string(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(format!("{settings_problem}{}: no such file; the default shortcuts apply", path.display())),
         Err(error) => Err(format!("{settings_problem}{}: {}", path.display(), files::message(&error))),
-        Ok(text) => match keymap::load(&text, &default_key_list(), &names(), &options).1 {
+        Ok(text) => match keymap::load(&text, &default_key_list(), &action_names(), &options).1 {
             warnings if warnings.is_empty() => Ok(format!("{settings_problem}{}: no problems", path.display())),
             warnings => Err(format!("{settings_problem}{}:\n{}", path.display(), warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"))),
         },
@@ -142,7 +146,7 @@ pub fn save_setting(paths: &Paths, key: &str, setting: &settings::Setting) -> Re
 pub fn rebind(paths: &Paths, options: &Options, action: &str, old: Option<&keymap::Combo>, new: Option<&keymap::Combo>) -> Result<(), String> {
     //moves one of an action's keys in the keymap file: takes the old key away and gives the new one
     let text = files::read(&paths.keymap()).unwrap_or_default();
-    let (defaults, actions) = (default_key_list(), names());
+    let (defaults, actions) = (default_key_list(), action_names());
     let without = old.map_or(text.clone(), |old| keymap::unassign(&text, old, &defaults, &actions, options));
     let changed = new.map_or(without.clone(), |new| keymap::assign(&without, new, action, &defaults, &actions, options));
     if changed == text { Ok(()) } else { files::write(&paths.keymap(), &changed).map_err(|error| files::message(&error)) }
@@ -155,8 +159,8 @@ mod tests {
     #[test]
     fn the_default_keymap_text_reads_back_as_the_defaults() {
         let options = Options::default();
-        let (defaults, _) = keymap::load("", &default_key_list(), &names(), &options);
-        let (read, warnings) = keymap::load(&default_keymap_text(), &[], &names(), &Options { defaults: false, ..options });
+        let (defaults, _) = keymap::load("", &default_key_list(), &action_names(), &options);
+        let (read, warnings) = keymap::load(&default_keymap_text(), &[], &action_names(), &Options { defaults: false, ..options });
         assert!(warnings.is_empty());
         assert_eq!(read.bindings.len(), defaults.bindings.len());
         assert!(read.bindings.iter().all(|binding| defaults.bindings.contains(binding)));

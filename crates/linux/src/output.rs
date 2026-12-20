@@ -154,7 +154,7 @@ pub fn open(line: &str, arguments: &[String], directory: &Path, x: Option<&Arc<X
     read(process, view, status, done);
     window.present();
     if let Some((x, id)) = x.zip(xid(&window)) {
-        x.focus(id, 0);
+        x.focus(id);
     }
 }
 

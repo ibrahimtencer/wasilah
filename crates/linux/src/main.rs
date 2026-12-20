@@ -1,7 +1,6 @@
 mod instance;
 mod keys;
 mod output;
-mod portal;
 mod preferences;
 mod renderer;
 mod repaint;

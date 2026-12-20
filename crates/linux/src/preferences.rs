@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use wasilah_core::actions::ACTIONS;
+use wasilah_core::actions::platform_actions;
 use wasilah_core::keymap::{Combo, format_combo};
 use wasilah_desktop::paths::Paths;
 use wasilah_desktop::plugins::{PLUGINS, Plugin, setting_label};
@@ -58,7 +58,7 @@ fn fill_shortcuts(list: &gtk::Box, context: &Rc<Context>, editing: &Editing) {
     let settings = settings::parse(&loading::settings_text(&context.paths)).unwrap_or_default();
     let options = loading::keymap_options(&settings, keys::platform_name);
     let (keymap, _) = loading::read_keymap(&context.paths, &options);
-    ACTIONS.iter().for_each(|action| {
+    platform_actions(false, false).for_each(|action| {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.append(&gtk::Label::builder().label(action.label).xalign(0.0).hexpand(true).build());
         let combos: Vec<Option<Combo>> = keymap.combos(action.name).cloned().map(Some).collect();

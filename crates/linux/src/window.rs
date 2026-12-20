@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use relm4::{Component, ComponentParts, ComponentSender};
-use wasilah_core::keymap::{Combo, KeyPress, Keymap, format_combo};
+use wasilah_core::keymap::{KeyPress, Keymap};
 use wasilah_core::position::{Length, Rect, parse_length, place};
 use wasilah_desktop::item::{Icon, Item};
 use wasilah_desktop::loading::{self, Kind, Part};
@@ -20,7 +20,7 @@ use wasilah_desktop::{actions, copy, files, system, watch};
 
 use crate::keys::{self, Sides};
 use crate::upgrade::{self, Executable, Stamp};
-use crate::x11::{Hotkeys, X};
+use crate::x11::X;
 use crate::{preferences, shape};
 
 const PANEL_WIDTH: i32 = 640;
@@ -30,8 +30,7 @@ const SHADOW: i32 = 24;
 
 #[derive(Debug)]
 pub enum Msg {
-    //show or hide, with the X time of the key press that asked, or 0
-    Toggle(u32),
+    Toggle,
     Hide,
     Quit,
     Press(KeyPress, Option<char>),
@@ -55,15 +54,14 @@ pub enum Msg {
     Preferences,
     MenuClosed,
     Restyle,
-    Taken(Vec<Combo>),
     //the folder holding the program's own file changed
     ExecutableChanged,
     //checks whether that file changed and has settled, with its stamp at the last check
     CheckExecutable(Option<Stamp>),
     Verified(Stamp, bool),
     Restart(Stamp),
-    //the shortcut asked to show the window while a new program file was being checked, with the key press time, the file's stamp, and whether it starts
-    ShowUpgraded(u32, Stamp, bool),
+    //asked to show the window while a new program file was being checked, with the file's stamp and whether it starts
+    ShowUpgraded(Stamp, bool),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -82,7 +80,6 @@ pub struct Launcher {
     settings_text: String,
     keymap_text: String,
     x: Option<Arc<X>>,
-    hotkeys: Option<Hotkeys>,
     //a full-screen layer surface on Wayland, with the panel placed inside it
     layer: bool,
     flat: Rc<Cell<bool>>,
@@ -108,9 +105,6 @@ pub struct Launcher {
     //a new program file that failed to start, so it is not tried again
     broken_executable: Option<Stamp>,
     menu_open: Rc<Cell<bool>>,
-    portal: Option<crate::portal::Binding>,
-    portal_combos: Vec<Combo>,
-    toggle: relm4::Sender<Msg>,
     _monitor: gio::AppInfoMonitor,
     _hold: gio::ApplicationHoldGuard,
 }
@@ -357,7 +351,7 @@ impl Launcher {
         self.preferences.as_ref().is_none_or(|window| !window.is_visible()).then(|| (executable.path.clone(), now))
     }
 
-    fn show(&mut self, widgets: &Widgets, sender: &ComponentSender<Self>, time: u32) {
+    fn show(&mut self, widgets: &Widgets, sender: &ComponentSender<Self>) {
         self.shown = true;
         self.was_active = false;
         self.placed = None;
@@ -382,7 +376,7 @@ impl Launcher {
         self.reposition(widgets, true);
         if let (Some(x), Some(window)) = (&self.x, xid(&widgets.window)) {
             x.keep_above(window);
-            x.focus(window, time);
+            x.focus(window);
         }
         //a compositor can drop the first paint, so the window settles and paints again shortly after
         [10, 60, 200].iter().for_each(|delay| {
@@ -434,23 +428,11 @@ impl Launcher {
     }
 
     fn load_keymap(&mut self) {
-        //reads the keymap file, reports its problems, and grabs the global shortcut again
+        //reads the keymap file and reports its problems
         let options = loading::keymap_options(self.settings(), keys::platform_name);
         let (keymap, warnings) = loading::read_keymap(&self.paths, &options);
         if !warnings.is_empty() {
             system::notify(copy::KEYMAP_UNREADABLE, &warnings.iter().map(|warning| warning.to_string()).collect::<Vec<_>>().join("\n"));
-        }
-        let activate: Vec<Combo> = keymap.combos("activate").cloned().collect();
-        if let (Some(hotkeys), Some(x)) = (&self.hotkeys, &self.x) {
-            hotkeys.set(x, activate);
-        } else if self.layer && activate != self.portal_combos {
-            //on Wayland the portal binds the shortcut where the desktop offers one; elsewhere the user binds a key to the wasilah command
-            self.portal_combos = activate.clone();
-            self.portal = None;
-            if !activate.is_empty() && crate::portal::available() {
-                let pressed = self.toggle.clone();
-                self.portal = crate::portal::bind(&activate, copy::SHORTCUT_DESCRIPTION, move || pressed.emit(Msg::Toggle(0)));
-            }
         }
         self.keymap = keymap;
     }
@@ -678,9 +660,7 @@ impl Component for Launcher {
         crate::signals::wait(move || quitting.emit(Msg::Quit));
 
         let toggled = sender.input_sender().clone();
-        crate::instance::listen(move |_| toggled.emit(Msg::Toggle(0)));
-        let (pressed, taken) = (sender.input_sender().clone(), sender.input_sender().clone());
-        let hotkeys = x.as_ref().and_then(|_| crate::x11::hotkeys(move |time| pressed.emit(Msg::Toggle(time)), move |combos| taken.emit(Msg::Taken(combos))));
+        crate::instance::listen(move |_| toggled.emit(Msg::Toggle));
         let changed = sender.input_sender().clone();
         let config_folders: Vec<_> = watch::file_folders(&paths.settings()).into_iter().chain(watch::file_folders(&paths.keymap())).collect();
         let config = watch::folders(&config_folders, false, move || changed.emit(Msg::ConfigChanged));
@@ -711,7 +691,6 @@ impl Component for Launcher {
             settings_text: files::read(&paths.settings()).unwrap_or_default(),
             keymap_text: files::read(&paths.keymap()).unwrap_or_default(),
             x,
-            hotkeys,
             layer,
             flat,
             shown: false,
@@ -734,9 +713,6 @@ impl Component for Launcher {
             checking_executable: false,
             broken_executable: None,
             menu_open,
-            portal: None,
-            portal_combos: vec![],
-            toggle: sender.input_sender().clone(),
             _monitor: monitor,
             _hold: relm4::main_application().hold(),
             session,
@@ -751,32 +727,29 @@ impl Component for Launcher {
         model.restyle(&widgets);
         model.render(&widgets);
         if show.unwrap_or(model.settings().show_on_startup) {
-            sender.input(Msg::Toggle(0));
+            sender.input(Msg::Toggle);
         }
         ComponentParts { model, widgets }
     }
 
     fn update_with_view(&mut self, widgets: &mut Self::Widgets, message: Self::Input, sender: ComponentSender<Self>, _root: &Self::Root) {
         match message {
-            Msg::Toggle(time) if self.shown => {
-                let _ = time;
-                self.hide(widgets)
-            }
-            Msg::Toggle(time) => match self.upgraded() {
+            Msg::Toggle if self.shown => self.hide(widgets),
+            Msg::Toggle => match self.upgraded() {
                 Some((path, stamp)) => {
                     let verified = sender.input_sender().clone();
-                    std::thread::spawn(move || verified.emit(Msg::ShowUpgraded(time, stamp, upgrade::runs(&path))));
+                    std::thread::spawn(move || verified.emit(Msg::ShowUpgraded(stamp, upgrade::runs(&path))));
                 }
-                None => self.show(widgets, &sender, time),
+                None => self.show(widgets, &sender),
             },
-            Msg::ShowUpgraded(time, stamp, runs) => {
+            Msg::ShowUpgraded(stamp, runs) => {
                 if let Some(executable) = self.executable.as_ref().filter(|executable| runs && upgrade::stamp(&executable.path) == Some(stamp)) {
                     eprintln!("wasilah: cannot restart into the new program file: {}", upgrade::restart(&executable.path, true));
                 }
                 if !runs {
                     self.broken_executable = Some(stamp);
                 }
-                self.show(widgets, &sender, time);
+                self.show(widgets, &sender);
             }
             Msg::Hide => self.hide(widgets),
             Msg::Quit => relm4::main_application().quit(),
@@ -847,7 +820,7 @@ impl Component for Launcher {
                     if x.other_client_focused(window) {
                         self.hide(widgets);
                     } else {
-                        x.focus(window, 0);
+                        x.focus(window);
                     }
                 }
             }
@@ -889,10 +862,6 @@ impl Component for Launcher {
                 }
             }
             Msg::Restyle => self.restyle(widgets),
-            Msg::Taken(combos) => {
-                let options = loading::keymap_options(self.settings(), keys::platform_name);
-                system::notify(copy::SHORTCUT_TAKEN, &copy::fill(copy::SHORTCUT_TAKEN_BODY, "shortcuts", &combos.iter().map(|combo| format_combo(combo, &options)).collect::<Vec<_>>().join(", ")));
-            }
             Msg::ExecutableChanged if !self.checking_executable => {
                 self.checking_executable = true;
                 let sender = sender.clone();

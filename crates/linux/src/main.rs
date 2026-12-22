@@ -10,28 +10,15 @@ mod upgrade;
 mod window;
 mod x11;
 
-const HELP: &str = "Usage: wasilah [--show | --no-show]
-       wasilah --default-settings | --default-keymap | --check-keymap
-
-Starts the launcher, or shows or hides the window of the one already running.
-
-  --show              show the window on start, whatever show-on-startup says
-  --no-show           start hidden, whatever show-on-startup says
-  --default-settings  print the default settings file, with its comments
-  --default-keymap    print the default keymap file
-  --check-keymap      print the problems in the keymap file, or say there are none
-  --help              print this help
-  --version           print the version
-
-To save a default file, redirect it, as in: wasilah --default-keymap > wasilah_keymap.conf";
+use wasilah_desktop::copy;
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
     if has("--help") || has("-h") {
-        println!("{HELP}");
+        println!("{}", copy::HELP);
     } else if has("--version") {
-        println!("wasilah {}", env!("WASILAH_VERSION"));
+        println!("wasilah {}", wasilah_desktop::VERSION);
     } else if has("--default-settings") {
         print!("{}", wasilah_desktop::settings::DEFAULT_FILE);
     } else if has("--default-keymap") {
@@ -45,7 +32,7 @@ fn main() {
             }
         }
     } else if let Some(unknown) = arguments.iter().find(|argument| !["--show", "--no-show"].contains(&argument.as_str())) {
-        eprintln!("wasilah: unknown option {unknown}\n\n{HELP}");
+        eprintln!("wasilah: unknown option {unknown}\n\n{}", copy::HELP);
         std::process::exit(2);
     } else if instance::inherit() || !instance::send("toggle") {
         //a startup notification id inherited from a terminal would steer the window to that terminal's workspace

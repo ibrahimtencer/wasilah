@@ -21,3 +21,5 @@ pub mod store;
 pub mod system;
 pub mod watch;
 pub mod world;
+
+pub const VERSION: &str = env!("WASILAH_VERSION");

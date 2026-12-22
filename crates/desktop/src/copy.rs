@@ -44,6 +44,20 @@ pub const OUTPUT_FAILED: &str = "Exited with status {status}";
 pub const OUTPUT_KILLED: &str = "Stopped by signal {signal}";
 pub const OUTPUT_CUT: &str = "\n[The rest of the output is not shown.]\n";
 pub const OUTPUT_NOT_STARTED: &str = "The command did not start";
+pub const HELP: &str = "Usage: wasilah [--show | --no-show]
+       wasilah --default-settings | --default-keymap | --check-keymap
+
+Starts the launcher, or shows or hides the window of the one already running.
+
+  --show              show the window on start, whatever show-on-startup says
+  --no-show           start hidden, whatever show-on-startup says
+  --default-settings  print the default settings file, with its comments
+  --default-keymap    print the default keymap file
+  --check-keymap      print the problems in the keymap file, or say there are none
+  --help              print this help
+  --version           print the version
+
+To save a default file, redirect it, as in: wasilah --default-keymap > wasilah_keymap.conf";
 
 pub fn fill(template: &str, name: &str, value: &str) -> String {
     template.replace(&format!("{{{name}}}"), value)

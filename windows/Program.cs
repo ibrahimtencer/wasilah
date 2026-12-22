@@ -35,7 +35,7 @@ class Host
     {
         var events = new Events();
         tray = new System.Windows.Forms.NotifyIcon { Text = "Wasilah", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Visible = true };
-        events.OnNotify = (summary, body) => tray.ShowBalloonTip(8000, summary, body, System.Windows.Forms.ToolTipIcon.None);
+        events.OnNotify = Notify;
         launcher = new Launcher(events);
         window = new LauncherWindow(launcher, wording, Apply, OpenPreferences);
         events.OnChanged = () => { if (window.Shown) window.Render(); };
@@ -88,8 +88,10 @@ class Host
             return key == 0 || !Native.RegisterHotKey(messages.Handle, item.index + 1, modifiers, key);
         }).Select(item => names[item.index]).ToArray();
         if (taken.Length > 0)
-            tray.ShowBalloonTip(8000, wording.ShortcutTaken, wording.ShortcutTakenBody.Replace("{shortcuts}", string.Join(", ", taken)), System.Windows.Forms.ToolTipIcon.None);
+            Notify(wording.ShortcutTaken, wording.ShortcutTakenBody.Replace("{shortcuts}", string.Join(", ", taken)));
     }
+
+    void Notify(string summary, string body) => tray.ShowBalloonTip(8000, summary, body, System.Windows.Forms.ToolTipIcon.None);
 
     public void Toggle()
     {
@@ -118,6 +120,12 @@ class Host
                     if (Clipboard.ContainsText())
                         Apply(launcher.TypeText(Clipboard.GetText()));
                     break;
+                case Effect.Preferences:
+                    OpenPreferences();
+                    break;
+                case Effect.Output output:
+                    OutputWindow.Open(output, wording, Notify);
+                    break;
             }
         }
     }
@@ -129,11 +137,11 @@ class Host
         if (launcher.Setting("settings-window") is SettingValue.Flag { Value: false })
         {
             if (launcher.OpenSettingsFile() is { } problem)
-                tray.ShowBalloonTip(8000, wording.SettingsNotOpened, problem, System.Windows.Forms.ToolTipIcon.None);
+                Notify(wording.SettingsNotOpened, problem);
             return;
         }
         preferences?.Close();
-        preferences = new PreferencesWindow(launcher, wording, (summary, body) => tray.ShowBalloonTip(8000, summary, body, System.Windows.Forms.ToolTipIcon.None));
+        preferences = new PreferencesWindow(launcher, wording, Notify);
         preferences.Show();
         preferences.Activate();
     }
@@ -150,11 +158,40 @@ static class Program
 {
     const string Toggle = @"Local\WasilahToggle";
 
+    static int Print(string[] args, string? unknown)
+    {
+        //answers an option that prints; a WinExe has no console of its own, so it writes to the one it was started from
+        Native.AttachConsole(-1);
+        var has = (string flag) => args.Contains(flag);
+        if (has("--help") || has("-h"))
+            Console.WriteLine(WasilahBridgeMethods.Help());
+        else if (has("--version"))
+            Console.WriteLine("wasilah " + WasilahBridgeMethods.Version());
+        else if (has("--default-settings"))
+            Console.Write(WasilahBridgeMethods.DefaultSettings());
+        else if (has("--default-keymap"))
+            Console.Write(WasilahBridgeMethods.DefaultKeymap());
+        else if (has("--check-keymap"))
+        {
+            var check = WasilahBridgeMethods.CheckKeymap();
+            (check.Problems ? Console.Error : Console.Out).WriteLine(check.Message);
+            return check.Problems ? 1 : 0;
+        }
+        else
+        {
+            Console.Error.WriteLine($"wasilah: unknown option {unknown}\n\n{WasilahBridgeMethods.Help()}");
+            return 2;
+        }
+        return 0;
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Any(arg => arg is "--help" or "-h"))
-            return 0;
+        var printing = new[] { "--help", "-h", "--version", "--default-settings", "--default-keymap", "--check-keymap" };
+        var unknown = args.FirstOrDefault(arg => !printing.Contains(arg) && arg is not ("--show" or "--no-show"));
+        if (unknown != null || args.Any(printing.Contains))
+            return Print(args, unknown);
         //a second launch toggles the running copy's window and exits
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Toggle, out var created);
         if (!created)

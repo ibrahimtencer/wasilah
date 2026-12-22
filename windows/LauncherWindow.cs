@@ -23,7 +23,8 @@ class LauncherWindow : Window
     readonly Action<Effect[]> apply;
     readonly Action openPreferences;
     readonly Border panel = new() { Width = PanelWidth, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(Shadow) };
-    readonly TextBlock typed = new() { FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBox typed = new() { FontSize = 14.5, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0), IsUndoEnabled = false };
+    readonly TextBlock placeholder = new() { FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(2, 0, 0, 0) };
     readonly Button menu = new() { Content = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Width = 28, Height = 28, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Focusable = false };
     readonly DockPanel field = new() { Margin = new Thickness(0, 6, 0, 2) };
     readonly ContentControl fieldIcon = new() { Width = 48, Height = 48, Margin = new Thickness(0, 0, 12, 0) };
@@ -38,6 +39,10 @@ class LauncherWindow : Window
     readonly DispatcherTimer slide = new() { Interval = TimeSpan.FromMilliseconds(40) };
     double slideStep = 2;
     Palette palette = Theme.For("system");
+    Row[]? drawnRows;
+    string drawnTheme = "";
+    //set while the window updates the text field, so its own changes are not read back
+    bool syncing;
     //the monitor's working area in device pixels, and the panel's top in device pixels, while shown
     System.Drawing.Rectangle area;
     double top;
@@ -63,10 +68,13 @@ class LauncherWindow : Window
         preferences.Click += (_, _) => openPreferences();
         menu.ContextMenu = new ContextMenu { Items = { preferences } };
         menu.Click += (_, _) => { menu.ContextMenu.PlacementTarget = menu; menu.ContextMenu.IsOpen = true; };
+        typed.ContextMenu = new ContextMenu { Items = { new MenuItem { Command = ApplicationCommands.Cut }, new MenuItem { Command = ApplicationCommands.Copy }, new MenuItem { Command = ApplicationCommands.Paste } } };
+        typed.TextChanged += (_, _) => FieldChanged();
+        typed.SelectionChanged += (_, _) => FieldChanged();
         var header = new DockPanel();
         DockPanel.SetDock(menu, Dock.Right);
         header.Children.Add(menu);
-        header.Children.Add(typed);
+        header.Children.Add(new Grid { Children = { placeholder, typed } });
         fieldScroll.Content = fieldTitle;
         DockPanel.SetDock(fieldIcon, Dock.Left);
         field.Children.Add(fieldIcon);
@@ -79,8 +87,8 @@ class LauncherWindow : Window
         slide.Tick += (_, _) => Slide();
         Deactivated += (_, _) =>
         {
-            //losing the focus means the user clicked elsewhere, unless the launcher's own menu took it
-            if (Shown && menu.ContextMenu?.IsOpen != true)
+            //losing the focus means the user clicked elsewhere, unless one of the launcher's own menus took it
+            if (Shown && !MenuOpen)
                 HideLauncher();
         };
         Closing += (_, closing) =>
@@ -90,26 +98,37 @@ class LauncherWindow : Window
             HideLauncher();
         };
         SizeChanged += (_, _) => KeepOnMonitor();
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Hook);
+        PreviewKeyDown += (_, pressed) =>
+        {
+            //keys go to the bridge as the raw key messages behind them, so shortcuts and typing follow the keymap file and the text field never edits itself; an open menu keeps its own keys
+            if (MenuOpen)
+                return;
+            var message = ComponentDispatcher.CurrentKeyboardMessage;
+            if (message.message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN && !Native.IsModifier((uint)message.wParam.ToInt64()))
+            {
+                apply(launcher.Key(Native.Key(message.wParam, message.lParam)));
+                Render();
+            }
+            pressed.Handled = true;
+        };
+        PreviewTextInput += (_, typing) => typing.Handled = !MenuOpen;
     }
 
-    IntPtr Hook(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    bool MenuOpen => menu.ContextMenu?.IsOpen == true || typed.ContextMenu?.IsOpen == true;
+
+    void FieldChanged()
     {
-        //keys go to the bridge as raw key messages, so shortcuts and typing follow the keymap file; the open menu keeps its own keys
-        if (menu.ContextMenu?.IsOpen == true)
-            return IntPtr.Zero;
-        if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN && !Native.IsModifier((uint)wParam.ToInt64()))
-        {
-            apply(launcher.Key(Native.Key(wParam, lParam)));
-            Render();
-            handled = true;
-        }
-        else if (message is Native.WM_CHAR or Native.WM_SYSCHAR)
-        {
-            handled = true;
-        }
-        return IntPtr.Zero;
+        //the mouse or the field's menu changed the text, selection, or cursor
+        if (syncing)
+            return;
+        var cursor = typed.CaretIndex;
+        var anchor = cursor == typed.SelectionStart ? typed.SelectionStart + typed.SelectionLength : typed.SelectionStart;
+        apply(launcher.Edited(typed.Text, (uint)anchor, (uint)cursor));
+        Render();
     }
+
+    static bool SameRows(Row[]? drawn, Row[]? rows) =>
+        drawn == null ? rows == null : rows != null && drawn.Length == rows.Length && drawn.Zip(rows).All(pair => pair.First with { Spans = [] } == pair.Second with { Spans = [] } && pair.First.Spans.SequenceEqual(pair.Second.Spans));
 
     static TextBlock Spans(TextBlock block, string title, Span[] spans)
     {
@@ -161,10 +180,18 @@ class LauncherWindow : Window
         panel.BorderBrush = palette.Text;
         menu.Foreground = palette.Text;
         var empty = view.Typed.Length == 0;
-        typed.Text = empty ? view.Placeholder : view.Typed;
-        typed.Foreground = palette.Text;
-        typed.Opacity = empty ? (palette.Dark ? 0.8 : 0.55) : 1;
-        typed.FontWeight = empty && palette.Dark ? FontWeights.SemiBold : FontWeights.Normal;
+        syncing = true;
+        if (typed.Text != view.Typed)
+            typed.Text = view.Typed;
+        var (from, to) = view.Selection.Start == view.Selection.End ? (view.Cursor, view.Cursor) : (view.Selection.Start, view.Selection.End);
+        typed.Select(Math.Min((int)from, typed.Text.Length), Math.Max(0, Math.Min((int)to, typed.Text.Length) - (int)from));
+        syncing = false;
+        typed.Foreground = typed.CaretBrush = placeholder.Foreground = palette.Text;
+        typed.SelectionBrush = palette.Selection;
+        placeholder.Text = view.Placeholder;
+        placeholder.Visibility = empty ? Visibility.Visible : Visibility.Hidden;
+        placeholder.Opacity = palette.Dark ? 0.8 : 0.55;
+        placeholder.FontWeight = palette.Dark ? FontWeights.SemiBold : FontWeights.Normal;
         var compact = view.Rows == null && !(view.AutoShowList && empty);
         field.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         description.Visibility = compact && view.ExtendedInfo ? Visibility.Visible : Visibility.Collapsed;
@@ -183,9 +210,15 @@ class LauncherWindow : Window
             fieldIcon.Content = null;
             detail.Text = action.Text = "";
         }
-        list.Children.Clear();
-        foreach (var (row, index) in (view.Rows ?? Array.Empty<Row>()).Select((row, index) => (row, index)))
-            list.Children.Add(RowElement(row, index));
+        //rows are rebuilt only when they change, so a row under the pointer stays put between press and release
+        if (view.Theme != drawnTheme || !SameRows(drawnRows, view.Rows))
+        {
+            list.Children.Clear();
+            foreach (var (row, index) in (view.Rows ?? Array.Empty<Row>()).Select((row, index) => (row, index)))
+                list.Children.Add(RowElement(row, index));
+            drawnRows = view.Rows;
+            drawnTheme = view.Theme;
+        }
         list.Visibility = view.Rows is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         status.Text = view.Status;
         footer.Text = view.Footer;
@@ -232,7 +265,7 @@ class LauncherWindow : Window
         Top = place.Y / scale - Shadow;
         Activate();
         Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
-        Keyboard.Focus(this);
+        Keyboard.Focus(typed);
     }
 
     public void HideLauncher()

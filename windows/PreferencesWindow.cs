@@ -35,7 +35,7 @@ class PreferencesWindow : Window
                 new TabItem { Header = wording.Plugins, Content = Scrolling(Plugins()) },
             },
         };
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Hook);
+        PreviewKeyDown += (_, pressed) => pressed.Handled = Key(ComponentDispatcher.CurrentKeyboardMessage);
     }
 
     static ScrollViewer Scrolling(UIElement content) => new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(16) };
@@ -44,6 +44,23 @@ class PreferencesWindow : Window
     {
         if (problem != null)
             notify(summary, problem);
+    }
+
+    static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 2) };
+
+    static TextBlock Help(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+
+    Button ExportButton(string label, string file, Func<string, string?> save)
+    {
+        //asks where to save, suggesting the real file's name, and writes the default text there
+        var button = new Button { Content = label, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 8, 0) };
+        button.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Title = label.TrimEnd('…'), FileName = System.IO.Path.GetFileName(file) };
+            if (dialog.ShowDialog(this) == true && save(dialog.FileName) is { } problem)
+                notify(wording.ExportNotSaved, problem);
+        };
+        return button;
     }
 
     CheckBox SettingCheck(string text, string key)
@@ -64,12 +81,15 @@ class PreferencesWindow : Window
                 notify(wording.LoginNotChanged, problem);
         };
         page.Children.Add(login);
-        foreach (var (text, key) in new[] { (wording.ShowOnStartup, "show-on-startup"), (wording.SettingsWindow, "settings-window"), (wording.AutoShowList, "auto-show-list"), (wording.Fuzzy, "fuzzy-matching"), (wording.Initials, "initial-matching") })
+        foreach (var (text, key) in new[] { (wording.ShowOnStartup, "show-on-startup"), (wording.SettingsWindow, "settings-window"), (wording.AutoShowList, "auto-show-list"), (wording.WrapAround, "wrap-around"), (wording.Fuzzy, "fuzzy-matching"), (wording.Initials, "initial-matching") })
             page.Children.Add(SettingCheck(text, key));
-        page.Children.Add(new TextBlock { Text = wording.Shortcuts, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 2) });
-        page.Children.Add(new TextBlock { Text = wording.ShortcutsHelp, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        page.Children.Add(Heading(wording.Shortcuts));
+        page.Children.Add(Help(wording.ShortcutsHelp));
         page.Children.Add(shortcuts);
         FillShortcuts();
+        page.Children.Add(Heading(wording.Defaults));
+        page.Children.Add(Help(wording.DefaultsHelp));
+        page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { ExportButton(wording.ExportSettings, launcher.SettingsPath(), WasilahBridgeMethods.SaveDefaultSettings), ExportButton(wording.ExportKeymap, launcher.KeymapPath(), WasilahBridgeMethods.SaveDefaultKeymap) } });
         return page;
     }
 
@@ -99,31 +119,27 @@ class PreferencesWindow : Window
         }
     }
 
-    IntPtr Hook(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    bool Key(MSG message)
     {
-        //Escape cancels a recording, or closes the window when nothing is being recorded
-        var key = (uint)wParam.ToInt64();
-        if (message is not (Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) || Native.IsModifier(key))
-            return IntPtr.Zero;
+        //records a key press as the new shortcut, with Escape cancelling a recording or closing the window when nothing is being recorded; returns whether it took the key
+        var key = (uint)message.wParam.ToInt64();
+        if (message.message is not (Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) || Native.IsModifier(key))
+            return recording != null;
         var plain = Keyboard.Modifiers == ModifierKeys.None;
         if (recording is not { } edit)
         {
             if (key == 0x1B && plain)
-            {
                 Close();
-                handled = true;
-            }
-            return IntPtr.Zero;
+            return key == 0x1B && plain;
         }
         if (!(key == 0x1B && plain))
         {
             var remove = key is 0x08 or 0x2E && plain;
-            Saved(launcher.Rebind(edit.action, edit.old, remove ? null : Native.Key(wParam, lParam)), wording.ShortcutNotSaved);
+            Saved(launcher.Rebind(edit.action, edit.old, remove ? null : Native.Key(message.wParam, message.lParam)), wording.ShortcutNotSaved);
         }
         recording = null;
         FillShortcuts();
-        handled = true;
-        return IntPtr.Zero;
+        return true;
     }
 
     UIElement Plugins()

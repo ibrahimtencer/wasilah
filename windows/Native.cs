@@ -48,6 +48,9 @@ static class Native
     [DllImport("user32.dll")]
     public static extern bool AddClipboardFormatListener(IntPtr window);
 
+    [DllImport("kernel32.dll")]
+    public static extern bool AttachConsole(int process);
+
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr window);
 

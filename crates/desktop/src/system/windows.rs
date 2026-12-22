@@ -52,16 +52,20 @@ pub fn applications() -> Vec<AppEntry> {
     found
 }
 
+pub fn executable_folders() -> Vec<PathBuf> {
+    path_folders(&[])
+}
+
 pub fn executables() -> Vec<String> {
     //programs on PATH by the name typed to run them, without the extension
-    let mut names: Vec<String> = path_folders(&[]).iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flat_map(|entries| entries.flatten()).map(|entry| entry.path()).filter(|path| runnable(path)).filter_map(|path| path.file_stem().map(|stem| stem.to_string_lossy().to_lowercase())).collect();
+    let mut names: Vec<String> = executable_folders().iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flat_map(|entries| entries.flatten()).map(|entry| entry.path()).filter(|path| runnable(path)).filter_map(|path| path.file_stem().map(|stem| stem.to_string_lossy().to_lowercase())).collect();
     names.sort();
     names.dedup();
     names
 }
 
 pub fn executable_exists(name: &str) -> bool {
-    path_folders(&[]).iter().any(|folder| runnable(&folder.join(name)) || extensions().iter().any(|extension| folder.join(format!("{name}{extension}")).is_file()))
+    executable_folders().iter().any(|folder| runnable(&folder.join(name)) || extensions().iter().any(|extension| folder.join(format!("{name}{extension}")).is_file()))
 }
 
 pub fn can_execute(path: &Path) -> bool {

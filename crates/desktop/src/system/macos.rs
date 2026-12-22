@@ -52,15 +52,19 @@ fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
+pub fn executable_folders() -> Vec<PathBuf> {
+    path_folders(&EXTRA_PATH)
+}
+
 pub fn executables() -> Vec<String> {
-    let mut names: Vec<String> = path_folders(&EXTRA_PATH).iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flat_map(|entries| entries.flatten()).filter(|entry| is_executable(&entry.path())).filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    let mut names: Vec<String> = executable_folders().iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flat_map(|entries| entries.flatten()).filter(|entry| is_executable(&entry.path())).filter_map(|entry| entry.file_name().into_string().ok()).collect();
     names.sort();
     names.dedup();
     names
 }
 
 pub fn executable_exists(name: &str) -> bool {
-    path_folders(&EXTRA_PATH).iter().any(|folder| is_executable(&folder.join(name)))
+    executable_folders().iter().any(|folder| is_executable(&folder.join(name)))
 }
 
 pub fn can_execute(path: &Path) -> bool {
@@ -85,7 +89,7 @@ pub fn system_actions() -> Vec<SystemAction> {
 pub fn spawn(arguments: &[String], directory: Option<&Path>) -> io::Result<()> {
     //starts a program detached from the launcher in its own session, with no output
     let (program, rest) = arguments.split_first().ok_or_else(|| io::Error::other("the command is empty"))?;
-    let found = path_folders(&EXTRA_PATH).into_iter().map(|folder| folder.join(program)).find(|path| !program.contains('/') && is_executable(path));
+    let found = executable_folders().into_iter().map(|folder| folder.join(program)).find(|path| !program.contains('/') && is_executable(path));
     let mut command = Command::new(found.unwrap_or_else(|| PathBuf::from(program)));
     command.args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     if let Some(directory) = directory.filter(|directory| directory.is_dir()) {

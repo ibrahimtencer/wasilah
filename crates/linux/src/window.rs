@@ -669,7 +669,7 @@ impl Component for Launcher {
         let changed = sender.input_sender().clone();
         let recent = watch::folders(&[glib::user_data_dir()], false, move || changed.emit(Msg::Changed(Kind::Recent)));
         let changed = sender.input_sender().clone();
-        let path = watch::folders(&system::path_folders(), false, move || changed.emit(Msg::Changed(Kind::Executables)));
+        let path = watch::folders(&system::executable_folders(), false, move || changed.emit(Msg::Changed(Kind::Executables)));
         let executable = upgrade::executable();
         let changed = sender.input_sender().clone();
         let own = executable.as_ref().and_then(|executable| watch::folders(&watch::file_folders(&executable.path), false, move || changed.emit(Msg::ExecutableChanged)));

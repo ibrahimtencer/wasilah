@@ -8,7 +8,7 @@ mod keys;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use wasilah_core::actions::ACTIONS;
+use wasilah_core::actions::platform_actions;
 use wasilah_core::keymap::{self, Keymap, format_combo, parse_combo};
 use wasilah_core::position::{Length, Rect, parse_length, place};
 use wasilah_desktop::item::Icon;
@@ -18,7 +18,7 @@ use wasilah_desktop::plugins::{PLUGINS, setting_label};
 use wasilah_desktop::session::{self, Effect as SessionEffect, Session};
 use wasilah_desktop::settings::{self, Setting, Settings};
 use wasilah_desktop::sources::text::with_copied;
-use wasilah_desktop::{actions, copy, files, watch};
+use wasilah_desktop::{actions, copy, files, indexing, system, watch};
 
 pub use keys::{Hotkey, KeyEvent};
 
@@ -38,6 +38,9 @@ pub enum Effect {
     Copy { text: String },
     //read the clipboard and pass its text to type_text
     Paste,
+    Preferences,
+    //run these arguments in this folder and show their output in a window with this title
+    Output { title: String, arguments: Vec<String>, directory: String },
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -69,6 +72,9 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct View {
     pub typed: String,
+    //the cursor and the selected text, in UTF-16 units; the selection is empty when nothing is selected
+    pub cursor: u32,
+    pub selection: Span,
     pub placeholder: String,
     pub field: Option<Row>,
     pub rows: Option<Vec<Row>>,
@@ -78,6 +84,7 @@ pub struct View {
     pub auto_show_list: bool,
     pub animation: bool,
     pub theme: String,
+    pub cursor_blink: bool,
 }
 
 //the wording of the app's windows and notifications; braces mark text to fill in
@@ -92,6 +99,7 @@ pub struct Wording {
     pub show_on_startup: String,
     pub settings_window: String,
     pub auto_show_list: String,
+    pub wrap_around: String,
     pub fuzzy: String,
     pub initials: String,
     pub shortcuts: String,
@@ -108,8 +116,20 @@ pub struct Wording {
     pub settings_not_opened: String,
     pub shortcut_taken: String,
     pub shortcut_taken_body: String,
+    pub defaults: String,
+    pub defaults_help: String,
+    pub export_settings: String,
+    pub export_keymap: String,
+    pub export_not_saved: String,
     pub tray_show: String,
     pub tray_quit: String,
+    pub output_running: String,
+    pub output_finished: String,
+    pub output_empty: String,
+    pub output_failed: String,
+    pub output_killed: String,
+    pub output_cut: String,
+    pub output_not_started: String,
 }
 
 #[uniffi::export]
@@ -125,6 +145,7 @@ pub fn wording() -> Wording {
         show_on_startup: text(copy::SHOW_ON_STARTUP),
         settings_window: text(copy::SETTINGS_WINDOW),
         auto_show_list: text(copy::AUTO_SHOW_LIST),
+        wrap_around: text(copy::WRAP_AROUND),
         fuzzy: text(copy::FUZZY),
         initials: text(copy::INITIALS),
         shortcuts: text(copy::SHORTCUTS),
@@ -141,9 +162,67 @@ pub fn wording() -> Wording {
         settings_not_opened: text(copy::SETTINGS_NOT_OPENED),
         shortcut_taken: text(copy::SHORTCUT_TAKEN),
         shortcut_taken_body: text(copy::SHORTCUT_TAKEN_BODY),
+        defaults: text(copy::DEFAULTS),
+        defaults_help: text(copy::DEFAULTS_HELP),
+        export_settings: text(copy::EXPORT_SETTINGS),
+        export_keymap: text(copy::EXPORT_KEYMAP),
+        export_not_saved: text(copy::EXPORT_NOT_SAVED),
         tray_show: text(copy::TRAY_SHOW),
         tray_quit: text(copy::TRAY_QUIT),
+        output_running: text(copy::OUTPUT_RUNNING),
+        output_finished: text(copy::OUTPUT_FINISHED),
+        output_empty: text(copy::OUTPUT_EMPTY),
+        output_failed: text(copy::OUTPUT_FAILED),
+        output_killed: text(copy::OUTPUT_KILLED),
+        output_cut: text(copy::OUTPUT_CUT),
+        output_not_started: text(copy::OUTPUT_NOT_STARTED),
     }
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct KeymapCheck {
+    pub problems: bool,
+    pub message: String,
+}
+
+//answers to the command-line options, which the apps print
+#[uniffi::export]
+pub fn help() -> String {
+    copy::HELP.to_string()
+}
+
+#[uniffi::export]
+pub fn version() -> String {
+    wasilah_desktop::VERSION.to_string()
+}
+
+#[uniffi::export]
+pub fn default_settings() -> String {
+    settings::DEFAULT_FILE.to_string()
+}
+
+#[uniffi::export]
+pub fn default_keymap() -> String {
+    loading::default_keymap_text()
+}
+
+#[uniffi::export]
+pub fn check_keymap() -> KeymapCheck {
+    match loading::check_keymap(&wasilah_desktop::paths::paths(), platform_name) {
+        Ok(message) => KeymapCheck { problems: false, message },
+        Err(message) => KeymapCheck { problems: true, message },
+    }
+}
+
+#[uniffi::export]
+pub fn save_default_settings(path: String) -> Option<String> {
+    //writes the default settings file somewhere, returning a description of the problem when it fails
+    files::write(std::path::Path::new(&path), settings::DEFAULT_FILE).err().map(|error| files::message(&error))
+}
+
+#[uniffi::export]
+pub fn save_default_keymap(path: String) -> Option<String> {
+    files::write(std::path::Path::new(&path), &loading::default_keymap_text()).err().map(|error| files::message(&error))
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -186,13 +265,25 @@ pub struct PluginInfo {
     pub settings: Vec<PluginSetting>,
 }
 
+fn utf16_offsets(text: &str) -> Vec<u32> {
+    //the UTF-16 position of each character boundary
+    std::iter::once(0)
+        .chain(text.chars().scan(0u32, |total, c| {
+            *total += c.len_utf16() as u32;
+            Some(*total)
+        }))
+        .collect()
+}
+
 fn utf16_spans(title: &str, ranges: &[std::ops::Range<usize>]) -> Vec<Span> {
-    let offsets: Vec<u32> = std::iter::once(0).chain(title.chars().scan(0u32, |total, c| {
-        *total += c.len_utf16() as u32;
-        Some(*total)
-    })).collect();
+    let offsets = utf16_offsets(title);
     let at = |index: usize| offsets[index.min(offsets.len() - 1)];
     ranges.iter().map(|range| Span { start: at(range.start), end: at(range.end) }).collect()
+}
+
+fn char_index(text: &str, position: u32) -> usize {
+    //the character boundary at or before a UTF-16 position
+    utf16_offsets(text).iter().take_while(|offset| **offset <= position).count() - 1
 }
 
 fn row(row: session::Row) -> Row {
@@ -269,10 +360,8 @@ impl Launcher {
                 SessionEffect::Quit => Some(Effect::Quit),
                 SessionEffect::Copy(text) => Some(Effect::Copy { text }),
                 SessionEffect::Paste => Some(Effect::Paste),
-                //the macOS and Windows apps open their preferences from their own menus
-                SessionEffect::Preferences => None,
-                //only the Linux app has an output window so far
-                SessionEffect::Output(..) => None,
+                SessionEffect::Preferences => Some(Effect::Preferences),
+                SessionEffect::Output(title, arguments) => Some(Effect::Output { title, arguments, directory: self.paths.home.to_string_lossy().into_owned() }),
                 SessionEffect::Notify(summary, body) => {
                     self.listener.notify(summary, body);
                     None
@@ -356,16 +445,26 @@ impl Launcher {
         launcher.read_keymap();
         let changed = Arc::downgrade(&launcher);
         let folders: Vec<_> = watch::file_folders(&paths.settings()).into_iter().chain(watch::file_folders(&paths.keymap())).collect();
-        let watcher = watch::folders(&folders, false, move || {
+        let config = watch::folders(&folders, false, move || {
             if let Some(launcher) = changed.upgrade() {
                 launcher.reload_config();
             }
         });
-        launcher.watchers.lock().map(|mut watchers| watchers.extend(watcher)).ok();
+        let reloading = |kind: Kind| {
+            let changed = Arc::downgrade(&launcher);
+            move || {
+                if let Some(launcher) = changed.upgrade() {
+                    launcher.load(kind);
+                }
+            }
+        };
+        let path = watch::folders(&system::executable_folders(), false, reloading(Kind::Executables));
+        let store = watch::folders(&[indexing::password_store(&paths.home)], true, reloading(Kind::Passwords));
+        launcher.watchers.lock().map(|mut watchers| watchers.extend([config, path, store].into_iter().flatten())).ok();
         KINDS.iter().for_each(|kind| launcher.load(*kind));
         let refreshing = Arc::downgrade(&launcher);
         std::thread::spawn(move || {
-            //applications and programs on PATH have no change signal here, so they are read again every five minutes, and the file index on its own schedule
+            //applications have no change signal here, so they are read again every five minutes, and the file index on its own schedule
             let mut minutes = 0u64;
             while let Some(launcher) = refreshing.upgrade() {
                 drop(launcher);
@@ -373,7 +472,7 @@ impl Launcher {
                 minutes += 1;
                 let Some(launcher) = refreshing.upgrade() else { break };
                 if minutes.is_multiple_of(5) {
-                    [Kind::Apps, Kind::Executables, Kind::Bookmarks].iter().for_each(|kind| launcher.load(*kind));
+                    [Kind::Apps, Kind::Bookmarks].iter().for_each(|kind| launcher.load(*kind));
                 }
                 if minutes.is_multiple_of(launcher.settings().file_index.rescan_minutes.max(1)) {
                     launcher.load(Kind::Index);
@@ -387,7 +486,23 @@ impl Launcher {
         let session = self.session();
         let view = session.view();
         let settings = &session.world.settings;
-        View { typed: view.typed, placeholder: view.placeholder, field: view.field.map(row), rows: view.rows.map(|rows| rows.into_iter().map(row).collect()), status: view.status, footer: view.footer, extended_info: settings.extended_info, auto_show_list: settings.auto_show_list, animation: settings.animation, theme: settings.theme.clone() }
+        let offsets = utf16_offsets(&view.typed);
+        let at = |index: usize| offsets[index.min(offsets.len() - 1)];
+        View {
+            cursor: at(view.cursor),
+            selection: Span { start: at(view.selection.start), end: at(view.selection.end) },
+            typed: view.typed,
+            placeholder: view.placeholder,
+            field: view.field.map(row),
+            rows: view.rows.map(|rows| rows.into_iter().map(row).collect()),
+            status: view.status,
+            footer: view.footer,
+            extended_info: settings.extended_info,
+            auto_show_list: settings.auto_show_list,
+            animation: settings.animation,
+            theme: settings.theme.clone(),
+            cursor_blink: settings.cursor_blink,
+        }
     }
 
     pub fn key(self: Arc<Self>, event: KeyEvent) -> Vec<Effect> {
@@ -410,6 +525,13 @@ impl Launcher {
 
     pub fn type_text(self: Arc<Self>, text: String) -> Vec<Effect> {
         let effects = self.session().type_text(&text);
+        self.effects(effects)
+    }
+
+    pub fn edited(self: Arc<Self>, text: String, anchor: u32, cursor: u32) -> Vec<Effect> {
+        //takes the text field's text, selection, and cursor after the mouse or its menu changed them, with positions in UTF-16 units
+        let (anchor, cursor) = (char_index(&text, anchor), char_index(&text, cursor));
+        let effects = self.session().edited(text, anchor, cursor);
         self.effects(effects)
     }
 
@@ -498,6 +620,10 @@ impl Launcher {
         self.paths.settings().to_string_lossy().into_owned()
     }
 
+    pub fn keymap_path(&self) -> String {
+        self.paths.keymap().to_string_lossy().into_owned()
+    }
+
     pub fn open_settings_file(&self) -> Option<String> {
         let world = self.session().world.clone();
         actions::open_file(&self.paths.settings(), None, &world).err().map(|error| files::message(&error))
@@ -506,7 +632,7 @@ impl Launcher {
     pub fn shortcuts(&self) -> Vec<ShortcutRow> {
         let options = self.options();
         let config = self.config();
-        ACTIONS.iter().map(|action| ShortcutRow { action: action.name.to_string(), label: action.label.to_string(), combos: config.keymap.combos(action.name).map(|combo| format_combo(combo, &options)).collect() }).collect()
+        platform_actions(cfg!(target_os = "macos"), cfg!(windows)).map(|action| ShortcutRow { action: action.name.to_string(), label: action.label.to_string(), combos: config.keymap.combos(action.name).map(|combo| format_combo(combo, &options)).collect() }).collect()
     }
 
     pub fn shortcut_for(&self, event: KeyEvent) -> Option<String> {
@@ -557,6 +683,14 @@ impl Launcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn positions_convert_between_utf16_units_and_characters() {
+        assert_eq!(char_index("a😀b", 3), 2);
+        assert_eq!(char_index("a😀b", 2), 1);
+        assert_eq!(char_index("a😀b", 9), 3);
+        assert_eq!(char_index("", 0), 0);
+    }
 
     #[test]
     fn spans_count_utf16_units() {

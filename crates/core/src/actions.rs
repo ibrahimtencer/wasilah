@@ -103,8 +103,7 @@ pub fn default_keys(mac: bool, windows: bool) -> Vec<(&'static str, &'static str
     ]
     .into_iter()
     .chain((!linux).then_some(("alt-space", "activate")))
-    .chain(linux.then_some(("ctrl-shift-x", "execute-with-output")))
-    .chain(linux.then_some(("ctrl-,", "preferences")))
+    .chain([("ctrl-shift-x", "execute-with-output"), (command("cmd-,", "ctrl-,"), "preferences")])
     .collect()
 }
 

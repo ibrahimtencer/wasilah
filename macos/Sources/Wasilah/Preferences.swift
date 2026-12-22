@@ -111,7 +111,7 @@ final class PreferencesController: NSObject {
                 self?.notify(self?.wording.loginNotChanged ?? "", error.localizedDescription)
             }
         })
-        for (title, key) in [(wording.showOnStartup, "show-on-startup"), (wording.settingsWindow, "settings-window"), (wording.autoShowList, "auto-show-list"), (wording.fuzzy, "fuzzy-matching"), (wording.initials, "initial-matching")] {
+        for (title, key) in [(wording.showOnStartup, "show-on-startup"), (wording.settingsWindow, "settings-window"), (wording.autoShowList, "auto-show-list"), (wording.wrapAround, "wrap-around"), (wording.fuzzy, "fuzzy-matching"), (wording.initials, "initial-matching")] {
             page.addArrangedSubview(settingCheck(title, key))
         }
         let heading = label(wording.shortcuts, bold: true)
@@ -124,7 +124,27 @@ final class PreferencesController: NSObject {
         page.addArrangedSubview(shortcuts)
         shortcuts.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
         fillShortcuts()
+        let defaults = label(wording.defaults, bold: true)
+        page.addArrangedSubview(defaults)
+        page.setCustomSpacing(12, after: shortcuts)
+        page.addArrangedSubview(label(wording.defaultsHelp, wraps: true))
+        let exports = NSStackView(views: [exportButton(wording.exportSettings, file: launcher.settingsPath(), save: saveDefaultSettings), exportButton(wording.exportKeymap, file: launcher.keymapPath(), save: saveDefaultKeymap)])
+        exports.orientation = .horizontal
+        page.addArrangedSubview(exports)
         return page
+    }
+
+    private func exportButton(_ title: String, file: String, save: @escaping (String) -> String?) -> NSButton {
+        //asks where to save, suggesting the real file's name, and writes the default text there
+        button(title) { [weak self] in
+            guard let self else { return }
+            let panel = NSSavePanel()
+            panel.title = title.replacingOccurrences(of: "…", with: "")
+            panel.nameFieldStringValue = (file as NSString).lastPathComponent
+            panel.beginSheetModal(for: self.window) { response in
+                if response == .OK, let path = panel.url?.path, let problem = save(path) { self.notify(self.wording.exportNotSaved, problem) }
+            }
+        }
     }
 
     private func fillShortcuts() {

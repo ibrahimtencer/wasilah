@@ -60,6 +60,8 @@ final class Host: NSObject, NSApplicationDelegate {
     }
 
     private func notify(_ summary: String, _ body: String) {
+        //prints the message to stderr as well, for when Wasilah runs in a terminal
+        FileHandle.standardError.write(Data("wasilah: \(summary): \(body)\n".utf8))
         let content = UNMutableNotificationContent()
         content.title = summary
         content.body = body
@@ -91,6 +93,10 @@ final class Host: NSObject, NSApplicationDelegate {
                 NSPasteboard.general.setString(text, forType: .string)
             case .paste:
                 if let text = NSPasteboard.general.string(forType: .string) { apply(launcher.typeText(text: text)) }
+            case .preferences:
+                openPreferences()
+            case .output(let title, let arguments, let directory):
+                OutputController.start(title: title, arguments: arguments, directory: directory, wording: wording) { [weak self] summary, body in self?.notify(summary, body) }
             }
         }
     }

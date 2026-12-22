@@ -7,8 +7,9 @@ final class LauncherPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
-    override func keyDown(with event: NSEvent) {
-        onKey(event)
+    override func sendEvent(_ event: NSEvent) {
+        //key presses go to the bridge before the text field sees them, so the field never edits itself
+        if event.type == .keyDown { onKey(event) } else { super.sendEvent(event) }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -32,7 +33,7 @@ final class LauncherController {
     private let apply: ([Effect]) -> Void
     private let box = NSView()
     private let stack = NSStackView()
-    private let typed = NSTextField(labelWithString: "")
+    private var typed: EditingField!
     private let menuButton = NSButton()
     private let field = NSStackView()
     private let fieldIcon = NSImageView()
@@ -44,6 +45,11 @@ final class LauncherController {
     private let status = NSTextField(labelWithString: "")
     private let footer = NSTextField(labelWithString: "")
     private var palette = Palette.forSetting("system")
+    private var drawnRows: [Row]?
+    private var drawnTheme = ""
+    //set while the panel updates the text field, so its own changes are not read back
+    private var syncing = false
+    private var selectionObserver: NSObjectProtocol?
     private var menuOpen = false
     //the panel's top edge in screen coordinates and the visible frame of its monitor, while shown
     private var top: CGFloat = 0
@@ -67,8 +73,17 @@ final class LauncherController {
         stack.alignment = .leading
         stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 12, right: 14)
+        typed = EditingField(text: "") { [weak self] _ in self?.fieldChanged() }
         typed.font = .systemFont(ofSize: 14)
-        typed.lineBreakMode = .byTruncatingHead
+        typed.isBordered = false
+        typed.isBezeled = false
+        typed.drawsBackground = false
+        typed.focusRingType = .none
+        typed.cell?.isScrollable = true
+        selectionObserver = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: nil, queue: .main) { [weak self] notice in
+            guard let self, let editor = notice.object as? NSTextView, editor === self.typed.currentEditor() else { return }
+            self.fieldChanged()
+        }
         menuButton.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: wording.menu)
         menuButton.isBordered = false
         menuButton.toolTip = wording.menu
@@ -124,6 +139,30 @@ final class LauncherController {
         guard !Keys.isModifier(event) else { return }
         apply(launcher.key(event: Keys.event(event)))
         render()
+    }
+
+    private func fieldChanged() {
+        //the mouse or the field's menu changed the text, selection, or cursor
+        guard !syncing, let editor = typed.currentEditor() as? NSTextView else { return }
+        let range = editor.selectedRange()
+        apply(launcher.edited(text: editor.string, anchor: UInt32(range.location), cursor: UInt32(range.location + range.length)))
+        render()
+    }
+
+    private func sync(_ view: View) {
+        //shows the session's text, selection, and cursor in the field
+        syncing = true
+        defer { syncing = false }
+        guard let editor = typed.currentEditor() as? NSTextView else {
+            if typed.stringValue != view.typed { typed.stringValue = view.typed }
+            return
+        }
+        if editor.string != view.typed { editor.string = view.typed }
+        let length = (editor.string as NSString).length
+        let (from, to) = view.selection.start == view.selection.end ? (view.cursor, view.cursor) : (view.selection.start, view.selection.end)
+        let start = min(Int(from), length)
+        editor.setSelectedRange(NSRange(location: start, length: max(0, min(Int(to), length) - start)))
+        editor.insertionPointColor = palette.text
     }
 
     private func titled(_ title: String, _ spans: [Span], size: CGFloat, color: NSColor) -> NSAttributedString {
@@ -182,9 +221,9 @@ final class LauncherController {
         box.layer?.borderColor = palette.text.cgColor
         menuButton.contentTintColor = palette.text
         let empty = view.typed.isEmpty
-        typed.stringValue = empty ? view.placeholder : view.typed
-        typed.textColor = palette.text.withAlphaComponent(empty ? (palette.dark ? 0.8 : 0.55) : 1)
-        typed.font = empty && palette.dark ? .systemFont(ofSize: 14, weight: .semibold) : .systemFont(ofSize: 14)
+        typed.textColor = palette.text
+        typed.placeholderAttributedString = NSAttributedString(string: view.placeholder, attributes: [.foregroundColor: palette.text.withAlphaComponent(palette.dark ? 0.8 : 0.55), .font: palette.dark ? NSFont.systemFont(ofSize: 14, weight: .semibold) : NSFont.systemFont(ofSize: 14)])
+        sync(view)
         let compact = view.rows == nil && !(view.autoShowList && empty)
         field.isHidden = !compact
         description.isHidden = !(compact && view.extendedInfo)
@@ -204,11 +243,16 @@ final class LauncherController {
             detail.stringValue = ""
             action.stringValue = ""
         }
-        list.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for (index, row) in (view.rows ?? []).enumerated() {
-            let line = rowView(row, index: index)
-            list.addArrangedSubview(line)
-            line.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+        //rows are rebuilt only when they change, so a row under the pointer stays put between press and release
+        if view.rows != drawnRows || view.theme != drawnTheme {
+            list.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for (index, row) in (view.rows ?? []).enumerated() {
+                let line = rowView(row, index: index)
+                list.addArrangedSubview(line)
+                line.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+            }
+            drawnRows = view.rows
+            drawnTheme = view.theme
         }
         list.isHidden = (view.rows ?? []).isEmpty
         status.stringValue = view.status
@@ -242,6 +286,8 @@ final class LauncherController {
         top = area.maxY - CGFloat(place.y)
         panel.setFrame(NSRect(x: area.minX + CGFloat(place.x), y: top - height, width: Self.width, height: height), display: true)
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(typed)
+        sync(launcher.view())
     }
 
     func hide() {
